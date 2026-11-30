@@ -2,13 +2,16 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"github.com/Monster-yk/cerberus/internal/httpx"
 	"github.com/go-chi/chi/v5"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
-
-	"github.com/Monster-yk/cerberus/internal/httpx"
 )
 
 func main() {
@@ -28,15 +31,48 @@ func main() {
 
 	// Create a new HTTP server with the router and timeouts
 	srv := &http.Server{
-		Addr:         ":8080",
-		Handler:      r,
-		ReadTimeout:  5 * time.Second,
-		WriteTimeout: 30 * time.Second,
-		IdleTimeout:  60 * time.Second,
+		Addr:              ":8080",
+		Handler:           r,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	if err := srv.ListenAndServe(); err != nil {
-		panic(err)
+	// Create a context that is canceled when an interrupt signal is received
+	ctx, stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
+	defer stop()
+
+	errCh := make(chan error, 1)
+	// Start the server in a separate goroutine
+	go func() {
+		errCh <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Printf("server stopped unexpectedly: %v", err)
+		}
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(
+			context.Background(),
+			10*time.Second,
+		)
+		defer cancel()
+
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			logger.Printf("graceful shutdown failed: %v", err)
+		}
+
+		err := <-errCh
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Printf("server stopped unexpectedly: %v", err)
+		}
 	}
 }
 
