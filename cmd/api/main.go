@@ -2,11 +2,11 @@
 package main
 
 import (
+	"github.com/go-chi/chi/v5"
 	"log"
 	"net/http"
 	"os"
-
-	"github.com/go-chi/chi/v5"
+	"time"
 
 	"github.com/Monster-yk/cerberus/internal/httpx"
 )
@@ -26,7 +26,16 @@ func main() {
 		})
 	})
 
-	if err := http.ListenAndServe(":8080", r); err != nil {
+	// Create a new HTTP server with the router and timeouts
+	srv := &http.Server{
+		Addr:         ":8080",
+		Handler:      r,
+		ReadTimeout:  5 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  60 * time.Second,
+	}
+
+	if err := srv.ListenAndServe(); err != nil {
 		panic(err)
 	}
 }
