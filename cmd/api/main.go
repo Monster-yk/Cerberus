@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/Monster-yk/cerberus/internal/config"
 	"github.com/Monster-yk/cerberus/internal/httpx"
 	"github.com/go-chi/chi/v5"
 	"log"
@@ -29,9 +30,15 @@ func main() {
 		})
 	})
 
+	// Load the configuration from environment variables
+	cfg, err := config.Load()
+	if err != nil {
+		logger.Fatal(err)
+	}
+
 	// Create a new HTTP server with the router and timeouts
 	srv := &http.Server{
-		Addr:              ":8080",
+		Addr:              cfg.HTTPAddr,
 		Handler:           r,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
