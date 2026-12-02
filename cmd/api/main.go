@@ -25,6 +25,7 @@ func main() {
 
 	r.Route("/v1", func(r chi.Router) {
 		r.Get("/repositories", listRepositories)
+		r.Post("/repositories", createRepository)
 		r.Route("/repositories/{id}", func(r chi.Router) {
 			r.Get("/", getRepository)
 		})
@@ -90,4 +91,16 @@ func listRepositories(w http.ResponseWriter, _ *http.Request) {
 func getRepository(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"id": id})
+}
+
+func createRepository(w http.ResponseWriter, r *http.Request) {
+	var input httpx.CreateRepoRequest
+	errors := httpx.DecodeJSONWithValidation(w, r, &input)
+	if len(errors) > 0 {
+		httpx.WriteJSON(w, http.StatusBadRequest, map[string]interface{}{
+			"errors": errors,
+		})
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, input)
 }
