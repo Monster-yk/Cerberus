@@ -95,11 +95,15 @@ func getRepository(w http.ResponseWriter, r *http.Request) {
 
 func createRepository(w http.ResponseWriter, r *http.Request) {
 	var input httpx.CreateRepoRequest
-	errors := httpx.DecodeJSONWithValidation(w, r, &input)
-	if len(errors) > 0 {
-		httpx.WriteJSON(w, http.StatusBadRequest, map[string]interface{}{
-			"errors": errors,
-		})
+
+	fieldErrors := httpx.DecodeJSONWithValidation(w, r, &input)
+	if len(fieldErrors) > 0 {
+		httpx.BadRequest(
+			w,
+			r,
+			"One or more fields failed validation",
+			fieldErrors,
+		)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, input)

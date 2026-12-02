@@ -77,9 +77,7 @@ func Recoverer(_ *log.Logger) func(http.Handler) http.Handler {
 						rec,
 						debug.Stack(),
 					)
-					WriteJSON(w, http.StatusInternalServerError, map[string]string{
-						"error": "internal server error",
-					})
+					Internal(w, r)
 				}
 			}()
 

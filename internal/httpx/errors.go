@@ -1,0 +1,52 @@
+package httpx
+
+import "net/http"
+
+// Problem represents a problem with a request.
+type Problem struct {
+	Type   string       `json:"type"`
+	Title  string       `json:"title"`
+	Status int          `json:"status"`
+	Detail string       `json:"detail,omitempty"`
+	Errors []FieldError `json:"errors,omitempty"`
+}
+
+// WriteProblem writes a problem response in JSON format with the specified status code and details.
+func WriteProblem(
+	w http.ResponseWriter,
+	_ *http.Request,
+	status int,
+	title string,
+	detail string,
+	errors []FieldError,
+) {
+	WriteJSON(w, status, Problem{
+		Type:   "about:blank",
+		Title:  title,
+		Status: status,
+		Detail: detail,
+		Errors: errors,
+	})
+}
+
+// BadRequest writes a 400 Bad Request response with the provided detail and field errors.
+func BadRequest(w http.ResponseWriter, r *http.Request, detail string, errors []FieldError) {
+	WriteProblem(w, r, http.StatusBadRequest, "Bad Request", detail, errors)
+}
+
+// NotFound writes a 404 Not Found response.
+func NotFound(w http.ResponseWriter, r *http.Request) {
+	WriteProblem(w, r, http.StatusNotFound, "Not Found", "The requested resource was not found.", nil)
+}
+
+// Internal writes a 500 Internal Server Error response.
+func Internal(w http.ResponseWriter, r *http.Request) {
+	WriteProblem(
+		w,
+		r,
+		http.StatusInternalServerError,
+		"Internal Server Error",
+		"An unexpected error occurred.",
+		nil,
+	)
+}
