@@ -3,7 +3,7 @@ package httpx
 
 import (
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net/http"
 )
 
@@ -11,11 +11,16 @@ const maxRequestBodyBytes = 1 << 20
 
 // WriteJSON writes a JSON response with the supplied status code.
 func WriteJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
+	writeJSONWithType(w, status, "application/json", v)
+}
+
+// writeJSONWithType writes a JSON response with the supplied status code and content type.
+func writeJSONWithType(w http.ResponseWriter, status int, contentType string, v any) {
+	w.Header().Set("Content-Type", contentType)
 	w.WriteHeader(status)
 
 	if err := json.NewEncoder(w).Encode(v); err != nil {
-		log.Printf("write json error: %v", err)
+		slog.Error("write json", "err", err)
 	}
 }
 

@@ -2,13 +2,19 @@ package httpx
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"net/http"
-	"os"
 	"runtime/debug"
 	"time"
 
 	"github.com/google/uuid"
+)
+
+type ctxKey int
+
+const (
+	requestIDKey ctxKey = iota
+	loggerKey
 )
 
 type statusWriter struct {
@@ -16,77 +22,26 @@ type statusWriter struct {
 	status int
 }
 
-type requestIDKey struct{}
-
-type ctxKey int
-
-const loggerKey ctxKey = iota
-
-// LoggerFrom retrieves a request-scoped logger, or returns the default logger.
-func LoggerFrom(ctx context.Context) *log.Logger {
-	if logger, ok := ctx.Value(loggerKey).(*log.Logger); ok {
-		return logger
-	}
-	return log.Default()
-}
-
 func (w *statusWriter) WriteHeader(status int) {
 	w.status = status
 	w.ResponseWriter.WriteHeader(status)
 }
 
-// RequestLogger creates middleware that logs each request and its response.
-func RequestLogger(_ *log.Logger) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			logger := LoggerFrom(r.Context())
-
-			sw := &statusWriter{
-				ResponseWriter: w,
-				status:         http.StatusOK,
-			}
-
-			start := time.Now()
-			next.ServeHTTP(sw, r)
-			duration := time.Since(start)
-
-			logger.Printf(
-				"method=%s path=%s status=%d duration=%s",
-				r.Method,
-				r.URL.Path,
-				sw.status,
-				duration,
-			)
-		})
-	}
+// RequestIDFrom returns the request ID stored in ctx, or "".
+func RequestIDFrom(ctx context.Context) string {
+	id, _ := ctx.Value(requestIDKey).(string)
+	return id
 }
 
-// Recoverer creates middleware that recovers from panics and logs the error.
-func Recoverer(_ *log.Logger) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			logger := LoggerFrom(r.Context())
-
-			defer func() {
-				if rec := recover(); rec != nil {
-					requestID, _ := r.Context().Value(requestIDKey{}).(string)
-
-					logger.Printf(
-						"panic request_id=%q err=%v stack=%s",
-						requestID,
-						rec,
-						debug.Stack(),
-					)
-					Internal(w, r)
-				}
-			}()
-
-			next.ServeHTTP(w, r)
-		})
+// LoggerFrom retrieves a request-scoped logger, or returns the default logger.
+func LoggerFrom(ctx context.Context) *slog.Logger {
+	if l, ok := ctx.Value(loggerKey).(*slog.Logger); ok {
+		return l
 	}
+	return slog.Default()
 }
 
-// RequestID creates middleware that generates a unique request ID for each request.
+// RequestID attaches a request ID (from X-Request-ID or a new UUID) to the context and response.
 func RequestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get("X-Request-ID")
@@ -94,15 +49,54 @@ func RequestID(next http.Handler) http.Handler {
 			id = uuid.NewString()
 		}
 
-		ctx := context.WithValue(r.Context(), requestIDKey{}, id)
-		logger := log.New(
-			os.Stdout,
-			"request_id="+id+" ",
-			log.LstdFlags,
-		)
-		ctx = context.WithValue(ctx, loggerKey, logger)
+		ctx := context.WithValue(r.Context(), requestIDKey, id)
 		w.Header().Set("X-Request-ID", id)
 
 		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// WithLogger stores a logger tagged with the request ID in the context.
+// It must run after RequestID.
+func WithLogger(base *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			l := base.With("request_id", RequestIDFrom(r.Context()))
+			ctx := context.WithValue(r.Context(), loggerKey, l)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+// RequestLogger logs one line per request with method, path, status and duration.
+func RequestLogger(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+
+		start := time.Now()
+		next.ServeHTTP(sw, r)
+
+		LoggerFrom(r.Context()).Info("request",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", sw.status,
+			"duration", time.Since(start),
+		)
+	})
+}
+
+// Recoverer turns panics into a 500 problem response and logs the stack.
+func Recoverer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				LoggerFrom(r.Context()).Error("panic",
+					"err", rec,
+					"stack", string(debug.Stack()),
+				)
+				Internal(w, r)
+			}
+		}()
+		next.ServeHTTP(w, r)
 	})
 }

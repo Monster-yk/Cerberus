@@ -20,7 +20,7 @@ func WriteProblem(
 	detail string,
 	errors []FieldError,
 ) {
-	WriteJSON(w, status, Problem{
+	writeJSONWithType(w, status, "application/problem+json", Problem{
 		Type:   "about:blank",
 		Title:  title,
 		Status: status,

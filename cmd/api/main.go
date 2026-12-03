@@ -1,41 +1,47 @@
-// package main starts the Cerberus api services
+// Package main starts the Cerberus API service.
 package main
 
 import (
 	"context"
 	"errors"
-	"github.com/Monster-yk/cerberus/internal/config"
-	"github.com/Monster-yk/cerberus/internal/httpx"
-	"github.com/go-chi/chi/v5"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Monster-yk/cerberus/internal/config"
+	"github.com/Monster-yk/cerberus/internal/httpx"
 )
 
 func main() {
-	logger := log.New(os.Stdout, "", log.LstdFlags)
-	r := chi.NewRouter()
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
 
+	// Load config first so a bad environment fails fast.
+	cfg, err := config.Load()
+	if err != nil {
+		logger.Error("invalid configuration", "err", err)
+		os.Exit(1)
+	}
+
+	// Routes
+	r := chi.NewRouter()
 	r.Use(httpx.RequestID)
-	r.Use(httpx.RequestLogger(logger))
-	r.Use(httpx.Recoverer(logger))
+	r.Use(httpx.WithLogger(logger))
+	r.Use(httpx.RequestLogger)
+	r.Use(httpx.Recoverer)
+
+	r.NotFound(httpx.NotFound)
 
 	r.Route("/v1", func(r chi.Router) {
 		r.Get("/repositories", listRepositories)
 		r.Post("/repositories", createRepository)
-		r.Route("/repositories/{id}", func(r chi.Router) {
-			r.Get("/", getRepository)
-		})
+		r.Get("/repositories/{id}", getRepository)
 	})
-
-	// Load the configuration from environment variables
-	cfg, err := config.Load()
-	if err != nil {
-		logger.Fatal(err)
-	}
 
 	// Create a new HTTP server with the router and timeouts
 	srv := &http.Server{
@@ -58,15 +64,18 @@ func main() {
 	errCh := make(chan error, 1)
 	// Start the server in a separate goroutine
 	go func() {
+		logger.Info("starting server", "addr", cfg.HTTPAddr)
 		errCh <- srv.ListenAndServe()
 	}()
 
 	select {
 	case err := <-errCh:
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logger.Printf("server stopped unexpectedly: %v", err)
+			logger.Error("server stopped unexpectedly", "err", err)
+			os.Exit(1)
 		}
 	case <-ctx.Done():
+		logger.Info("shutting down server")
 		shutdownCtx, cancel := context.WithTimeout(
 			context.Background(),
 			10*time.Second,
@@ -74,37 +83,12 @@ func main() {
 		defer cancel()
 
 		if err := srv.Shutdown(shutdownCtx); err != nil {
-			logger.Printf("graceful shutdown failed: %v", err)
+			logger.Error("graceful shutdown failed", "err", err)
 		}
 
 		err := <-errCh
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logger.Printf("server stopped unexpectedly: %v", err)
+			logger.Error("server stopped unexpectedly", "err", err)
 		}
 	}
-}
-
-func listRepositories(w http.ResponseWriter, _ *http.Request) {
-	httpx.WriteJSON(w, http.StatusOK, []string{})
-}
-
-func getRepository(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"id": id})
-}
-
-func createRepository(w http.ResponseWriter, r *http.Request) {
-	var input httpx.CreateRepoRequest
-
-	fieldErrors := httpx.DecodeJSONWithValidation(w, r, &input)
-	if len(fieldErrors) > 0 {
-		httpx.BadRequest(
-			w,
-			r,
-			"One or more fields failed validation",
-			fieldErrors,
-		)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, input)
 }
