@@ -42,3 +42,7 @@ Thumbs.db
 *.tmp
 *.swp
 *~
+
+# Local App keys
+deploy/compose/secrets/
+*.pem

@@ -6,6 +6,32 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
+Phase 3 checkpoint: a pull request flows through the pipeline and comes back
+as a check run and a PR comment.
+
+### Added
+- GitHub App: HMAC-verified webhooks (`cmd/ingest`), App JWT and cached
+  installation tokens, tarball download, check runs with batched annotations,
+  and a single PR comment that is updated in place.
+- NATS JetStream queue with durable consumers, backoff, dead letters, and
+  priority subjects; a transactional outbox with de-duplicated publishing.
+- `cmd/scheduler` and `cmd/worker`: scan state machine, superseding older PR
+  scans, an exact per-org job limit, heartbeats and cancellation.
+- Safe archive extraction (zip-slip, symlinks, size and file-count limits).
+- Container sandbox for scanners (no network, read-only, dropped capabilities,
+  resource limits), threat model and ADR 0002.
+- Findings model with line-independent fingerprints, a baseline against the
+  default branch, and changed-line detection from PR diffs.
+- `cmd/notifier`, plus the internal gRPC `FindingsService` (buf, interceptors
+  for logging, request IDs and bearer auth) served by `cmd/api`.
+- End-to-end pipeline test with a fake GitHub and an embedded NATS server.
+- Full Compose stack: postgres, nats, minio, migrate, api, ingest,
+  scheduler, worker and notifier.
+- CI: buf lint/format/breaking and a generated-code drift check, per-service
+  image builds, and compose validation.
+
 ## [0.1.0] - 2026-12-06
 
 Phase 2 checkpoint: a tested, containerised REST API on PostgreSQL.

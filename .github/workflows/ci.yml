@@ -120,9 +120,21 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [api, migrate, ingest, scheduler, worker, notifier]
     steps:
       - uses: actions/checkout@v4
-      - name: Build API image
-        run: docker build --build-arg SERVICE=api -t cerberus-api:ci .
+      - name: Build ${{ matrix.service }} image
+        run: docker build --build-arg SERVICE=${{ matrix.service }} -t cerberus-${{ matrix.service }}:ci .
       - name: Image size
-        run: docker images cerberus-api:ci
+        run: docker images cerberus-${{ matrix.service }}:ci
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose file is valid
+        run: |
+          mkdir -p deploy/compose/secrets && touch deploy/compose/secrets/github-app.pem
+          docker compose -f deploy/compose/docker-compose.yml config --quiet

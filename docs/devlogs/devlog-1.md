@@ -16,3 +16,16 @@
 - Built: rest of Phase 2 (steps 111-150, without the `learn/` exercises): handler tests, health endpoints, Docker + Compose, Postgres schema v1 with goose migrations, sqlc store layer, handler → service → store layering, OpenAPI + Swagger UI, cursor pagination, idempotent scan creation, log redaction, CORS, rate limiting, CI with Postgres + govulncheck, Dependabot, changelog.
 - Learned: `INSERT ... ON CONFLICT DO NOTHING` + a follow-up `SELECT` makes idempotency race-safe, because the insert waits for any concurrent insert of the same key to commit first.
 - Learned: keyset pagination on `(created_at, id)` needs the `id` tie-breaker, otherwise rows with equal timestamps get skipped or repeated between pages.
+
+## 2026-12-06 — Phase 3 checkpoint and retro
+
+- Built: Phase 3 (steps 151-215): GitHub App auth and webhooks, safe tarball extraction, NATS JetStream with a transactional outbox, scheduler, worker with per-org limits, Docker sandbox, notifier with check runs, annotations, baselines and PR comments, the gRPC Findings service with buf, an end-to-end test and the full compose stack.
+- Hard: exactly-once *effects* on an at-least-once queue. The fix was layered: outbox + `Nats-Msg-Id` dedupe on the way in, idempotent handlers on the way out, and terminal states that are never reopened.
+- Hard: the per-org concurrency limit. Counting running jobs and then claiming one races; a transaction-scoped advisory lock on the org makes check-and-claim atomic.
+- Learned: gRPC metadata is the place for request IDs and auth, and interceptors keep them out of business code, just like HTTP middleware.
+- Backlog:
+  - stream findings (server streaming) instead of offset pages for very large scans;
+  - use mTLS between services instead of a shared bearer token;
+  - run the Docker escape tests and the E2E test locally (they need Docker or Postgres);
+  - do the live demo on a real test repository (step 214) and save a screenshot;
+  - switch the outbox relay from polling to `LISTEN/NOTIFY`.
