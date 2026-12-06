@@ -20,6 +20,7 @@ func toRepo(r db.Repository) repos.Repository {
 		FullName:      r.FullName,
 		URL:           r.Url,
 		DefaultBranch: r.DefaultBranch,
+		FailOn:        r.FailOn,
 		CreatedAt:     r.CreatedAt,
 		UpdatedAt:     r.UpdatedAt,
 	}
@@ -69,6 +70,15 @@ func (s *Store) ListRepositories(ctx context.Context, orgID uuid.UUID, after *pa
 		out[i] = toRepo(r)
 	}
 	return out, nil
+}
+
+// SetFailOn updates the repository's failure threshold.
+func (s *Store) SetFailOn(ctx context.Context, orgID, id uuid.UUID, failOn string) (repos.Repository, error) {
+	r, err := s.q.UpdateRepositoryFailOn(ctx, db.UpdateRepositoryFailOnParams{OrgID: orgID, ID: id, FailOn: failOn})
+	if err != nil {
+		return repos.Repository{}, mapErr(err)
+	}
+	return toRepo(r), nil
 }
 
 // DeleteRepository deletes one repository; apperr.ErrNotFound if nothing matched.

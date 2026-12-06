@@ -97,6 +97,31 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Repository" }
         "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [repositories]
+      summary: Change repository settings
+      operationId: updateRepository
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fail_on]
+              additionalProperties: false
+              properties:
+                fail_on:
+                  type: string
+                  enum: [critical, high, medium, low, info, never]
+                  description: Lowest severity that fails the pull-request check.
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Repository" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
     delete:
       tags: [repositories]
       summary: Delete a repository and all its scans and findings
@@ -256,12 +281,13 @@ components:
 
     Repository:
       type: object
-      required: [id, name, url, default_branch, created_at, updated_at]
+      required: [id, name, url, default_branch, fail_on, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         url: { type: string }
         default_branch: { type: string }
+        fail_on: { type: string, enum: [critical, high, medium, low, info, never] }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 

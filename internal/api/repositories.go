@@ -19,6 +19,20 @@ type RepoService interface {
 	Get(ctx context.Context, orgID, id uuid.UUID) (repos.Repository, error)
 	List(ctx context.Context, orgID uuid.UUID, cursor string, limit int) (page.Page[repos.Repository], error)
 	Delete(ctx context.Context, orgID, id uuid.UUID) error
+	SetFailOn(ctx context.Context, orgID, id uuid.UUID, failOn string) (repos.Repository, error)
+}
+
+// UpdateRepoRequest is the body for PATCH /v1/repositories/{id}.
+type UpdateRepoRequest struct {
+	FailOn string `json:"fail_on"`
+}
+
+// Validate checks required fields.
+func (r UpdateRepoRequest) Validate() []httpx.FieldError {
+	if r.FailOn == "" {
+		return []httpx.FieldError{{Field: "fail_on", Message: "required"}}
+	}
+	return nil
 }
 
 // CreateRepoRequest is the body for POST /v1/repositories.
@@ -51,13 +65,14 @@ type repoResponse struct {
 	Name          string    `json:"name"`
 	URL           string    `json:"url"`
 	DefaultBranch string    `json:"default_branch"`
+	FailOn        string    `json:"fail_on"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 func toRepoResponse(r repos.Repository) repoResponse {
 	return repoResponse{
-		ID: r.ID, Name: r.FullName, URL: r.URL, DefaultBranch: r.DefaultBranch,
+		ID: r.ID, Name: r.FullName, URL: r.URL, DefaultBranch: r.DefaultBranch, FailOn: r.FailOn,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
@@ -114,6 +129,25 @@ func (h repoHandlers) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	repo, err := h.svc.Get(r.Context(), h.orgID, id)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toRepoResponse(repo))
+}
+
+func (h repoHandlers) update(w http.ResponseWriter, r *http.Request) {
+	id, err := uuidParam(r, "id")
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	var in UpdateRepoRequest
+	if fe := httpx.DecodeJSONWithValidation(w, r, &in); len(fe) > 0 {
+		httpx.BadRequest(w, r, "One or more fields failed validation", fe)
+		return
+	}
+	repo, err := h.svc.SetFailOn(r.Context(), h.orgID, id, in.FailOn)
 	if err != nil {
 		writeError(w, r, err)
 		return

@@ -151,3 +151,34 @@ func (q *Queries) ListRepositories(ctx context.Context, arg ListRepositoriesPara
 	}
 	return items, nil
 }
+
+const updateRepositoryFailOn = `-- name: UpdateRepositoryFailOn :one
+UPDATE repositories SET fail_on = $3, updated_at = now()
+WHERE org_id = $1 AND id = $2
+RETURNING id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on
+`
+
+type UpdateRepositoryFailOnParams struct {
+	OrgID  uuid.UUID
+	ID     uuid.UUID
+	FailOn string
+}
+
+func (q *Queries) UpdateRepositoryFailOn(ctx context.Context, arg UpdateRepositoryFailOnParams) (Repository, error) {
+	row := q.db.QueryRow(ctx, updateRepositoryFailOn, arg.OrgID, arg.ID, arg.FailOn)
+	var i Repository
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.FullName,
+		&i.Url,
+		&i.DefaultBranch,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.GithubID,
+		&i.InstallationID,
+		&i.Private,
+		&i.FailOn,
+	)
+	return i, err
+}

@@ -21,3 +21,8 @@ LIMIT sqlc.arg('lim');
 -- name: DeleteRepository :execrows
 DELETE FROM repositories
 WHERE org_id = $1 AND id = $2;
+
+-- name: UpdateRepositoryFailOn :one
+UPDATE repositories SET fail_on = $3, updated_at = now()
+WHERE org_id = $1 AND id = $2
+RETURNING *;

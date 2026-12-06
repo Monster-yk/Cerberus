@@ -20,6 +20,7 @@ type Repository struct {
 	FullName      string
 	URL           string
 	DefaultBranch string
+	FailOn        string // lowest severity that fails the PR check, or "never"
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }
@@ -38,6 +39,7 @@ type Store interface {
 	GetRepository(ctx context.Context, orgID, id uuid.UUID) (Repository, error)
 	ListRepositories(ctx context.Context, orgID uuid.UUID, after *page.Cursor, limit int) ([]Repository, error)
 	DeleteRepository(ctx context.Context, orgID, id uuid.UUID) error
+	SetFailOn(ctx context.Context, orgID, id uuid.UUID, failOn string) (Repository, error)
 }
 
 // Service applies validation and business rules on top of a Store.
@@ -84,6 +86,16 @@ func (s *Service) List(ctx context.Context, orgID uuid.UUID, cursor string, limi
 // Delete removes a repository and, through cascades, its scans and findings.
 func (s *Service) Delete(ctx context.Context, orgID, id uuid.UUID) error {
 	return s.store.DeleteRepository(ctx, orgID, id)
+}
+
+// SetFailOn changes the severity threshold that fails pull-request checks.
+func (s *Service) SetFailOn(ctx context.Context, orgID, id uuid.UUID, failOn string) (Repository, error) {
+	switch failOn {
+	case "critical", "high", "medium", "low", "info", "never":
+	default:
+		return Repository{}, apperr.Invalid("fail_on", "must be one of critical, high, medium, low, info, never")
+	}
+	return s.store.SetFailOn(ctx, orgID, id, failOn)
 }
 
 func normalise(in CreateInput) (CreateInput, error) {

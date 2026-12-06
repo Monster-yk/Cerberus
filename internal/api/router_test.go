@@ -102,6 +102,8 @@ func TestRoutes(t *testing.T) {
 		{"create unknown field", call{method: http.MethodPost, path: "/v1/repositories", body: `{"url":"https://x/y","admin":true}`}, 400, "application/problem+json", `"body"`},
 		{"list bad limit", call{method: http.MethodGet, path: "/v1/repositories?limit=-3"}, 400, "application/problem+json", `"limit"`},
 		{"list bad cursor", call{method: http.MethodGet, path: "/v1/repositories?cursor=not-a-cursor"}, 400, "application/problem+json", `"cursor"`},
+		{"set fail_on", call{method: http.MethodPatch, path: repoPath, body: `{"fail_on":"medium"}`}, 200, "application/json", `"fail_on":"medium"`},
+		{"set bad fail_on", call{method: http.MethodPatch, path: repoPath, body: `{"fail_on":"whenever"}`}, 400, "application/problem+json", `"fail_on"`},
 		{"create scan", call{method: http.MethodPost, path: repoPath + "/scans", body: `{"commit_sha":"abc1234"}`}, 201, "application/json", `"queued"`},
 		{"create scan bad sha", call{method: http.MethodPost, path: repoPath + "/scans", body: `{"commit_sha":"zzz"}`}, 400, "application/problem+json", `"commit_sha"`},
 		{"create scan missing repo", call{method: http.MethodPost, path: "/v1/repositories/" + uuid.NewString() + "/scans", body: `{"commit_sha":"abc1234"}`}, 404, "application/problem+json", "Not Found"},

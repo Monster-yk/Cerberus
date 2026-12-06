@@ -56,7 +56,7 @@ func (s *Store) CreateRepository(_ context.Context, orgID uuid.UUID, in repos.Cr
 	now := s.now()
 	r := repos.Repository{
 		ID: uuid.New(), OrgID: orgID, FullName: in.FullName, URL: in.URL,
-		DefaultBranch: in.DefaultBranch, CreatedAt: now, UpdatedAt: now,
+		DefaultBranch: in.DefaultBranch, FailOn: "high", CreatedAt: now, UpdatedAt: now,
 	}
 	s.repos[r.ID] = r
 	return r, nil
@@ -91,6 +91,19 @@ func (s *Store) ListRepositories(_ context.Context, orgID uuid.UUID, after *page
 	}
 	sort.Slice(out, func(i, j int) bool { return newer(out[i].CreatedAt, out[i].ID, out[j].CreatedAt, out[j].ID) })
 	return truncate(out, limit), nil
+}
+
+// SetFailOn implements repos.Store.
+func (s *Store) SetFailOn(_ context.Context, orgID, id uuid.UUID, failOn string) (repos.Repository, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repos[id]
+	if !ok || r.OrgID != orgID {
+		return repos.Repository{}, apperr.ErrNotFound
+	}
+	r.FailOn, r.UpdatedAt = failOn, s.now()
+	s.repos[id] = r
+	return r, nil
 }
 
 // DeleteRepository implements repos.Store, cascading to scans like the real schema.

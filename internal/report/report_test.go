@@ -1,0 +1,79 @@
+package report
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/Monster-yk/cerberus/internal/finding"
+)
+
+func item(sev, file string, line int, isNew, changed bool) Item {
+	return Item{Finding: finding.Finding{RuleID: "r", Title: "t", Severity: sev, File: file, StartLine: line}, IsNew: isNew, OnChangedLine: changed}
+}
+
+func TestConclusions(t *testing.T) {
+	cases := []struct {
+		name   string
+		in     Input
+		want   string
+		intros int
+	}{
+		{"clean", Input{PRNumber: 1, FailOn: "high", HaveDiff: true}, "success", 0},
+		{"blocking", Input{PRNumber: 1, FailOn: "high", HaveDiff: true, Items: []Item{item("critical", "a", 1, true, true)}}, "failure", 1},
+		{"below threshold", Input{PRNumber: 1, FailOn: "high", HaveDiff: true, Items: []Item{item("medium", "a", 1, true, true)}}, "neutral", 1},
+		{"only pre-existing", Input{PRNumber: 1, FailOn: "high", HaveDiff: true, Items: []Item{item("critical", "a", 1, false, true)}}, "success", 0},
+		{"new but untouched line", Input{PRNumber: 1, FailOn: "high", HaveDiff: true, Items: []Item{item("critical", "a", 1, true, false)}}, "success", 0},
+		{"no diff info", Input{PRNumber: 1, FailOn: "high", Items: []Item{item("high", "a", 1, true, false)}}, "failure", 1},
+		{"never blocks", Input{PRNumber: 1, FailOn: "never", HaveDiff: true, Items: []Item{item("critical", "a", 1, true, true)}}, "neutral", 1},
+		{"push counts all", Input{FailOn: "high", Items: []Item{item("high", "a", 1, false, false)}}, "failure", 1},
+		{"cancelled", Input{PRNumber: 1, ScanStatus: "cancelled"}, "cancelled", 0},
+		{"failed scan", Input{PRNumber: 1, ScanStatus: "failed", FailOn: "high"}, "neutral", 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := Build(c.in)
+			if r.Conclusion != c.want || r.Introduced != c.intros {
+				t.Fatalf("conclusion=%s introduced=%d", r.Conclusion, r.Introduced)
+			}
+			if !strings.HasPrefix(r.Summary, Marker) {
+				t.Fatal("summary must start with the marker")
+			}
+		})
+	}
+}
+
+func TestAnnotationLevels(t *testing.T) {
+	r := Build(Input{FailOn: "high", Items: []Item{
+		item("critical", "a.go", 3, true, true), item("medium", "b.go", 0, true, true), item("info", "c.go", 5, true, true),
+	}})
+	levels := map[string]string{}
+	for _, a := range r.Annotations {
+		levels[a.Path] = a.AnnotationLevel
+		if a.StartLine < 1 || a.EndLine < a.StartLine {
+			t.Fatalf("bad range %+v", a)
+		}
+	}
+	if levels["a.go"] != "failure" || levels["b.go"] != "warning" || levels["c.go"] != "notice" {
+		t.Fatalf("%v", levels)
+	}
+}
+
+func TestSummaryEscapesRepositoryText(t *testing.T) {
+	evil := item("high", "x|<img src=x onerror=alert(1)>.go", 1, true, true)
+	evil.Title = "line1\n## injected"
+	r := Build(Input{FailOn: "high", Items: []Item{evil}})
+	if strings.Contains(r.Summary, "<img") || strings.Contains(r.Summary, "\n## injected") {
+		t.Fatalf("unescaped content:\n%s", r.Summary)
+	}
+}
+
+func TestSummaryCapsRows(t *testing.T) {
+	var items []Item
+	for i := 0; i < 500; i++ {
+		items = append(items, item("low", "f.go", i, true, true))
+	}
+	r := Build(Input{FailOn: "high", Items: items})
+	if !strings.Contains(r.Summary, "and 450 more") || len(r.Summary) > 60000 {
+		t.Fatalf("len=%d", len(r.Summary))
+	}
+}

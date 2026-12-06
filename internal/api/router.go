@@ -42,7 +42,7 @@ func NewRouter(d Deps) http.Handler {
 	r.Use(httpx.SecurityHeaders)
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   d.CORSOrigins,
-		AllowedMethods:   []string{http.MethodGet, http.MethodPost, http.MethodDelete, http.MethodOptions},
+		AllowedMethods:   []string{http.MethodGet, http.MethodPost, http.MethodPatch, http.MethodDelete, http.MethodOptions},
 		AllowedHeaders:   []string{"Content-Type", "Authorization", "Idempotency-Key", "X-Request-ID"},
 		ExposedHeaders:   []string{"X-Request-ID", "Location", "Idempotent-Replayed", "Retry-After"},
 		AllowCredentials: true,
@@ -69,6 +69,7 @@ func NewRouter(d Deps) http.Handler {
 		r.Get("/repositories", repo.list)
 		r.Post("/repositories", repo.create)
 		r.Get("/repositories/{id}", repo.get)
+		r.Patch("/repositories/{id}", repo.update)
 		r.Delete("/repositories/{id}", repo.delete)
 		r.Get("/repositories/{id}/scans", scan.listForRepo)
 		r.Post("/repositories/{id}/scans", scan.create)
