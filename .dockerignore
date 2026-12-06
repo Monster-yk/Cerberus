@@ -1,0 +1,14 @@
+.git
+.github
+bin
+web/node_modules
+web/dist
+learn
+*.pem
+*.key
+.env
+.env.*
+*.pdf
+*.md
+!README.md
+coverage.out
