@@ -50,3 +50,9 @@ func Internal(w http.ResponseWriter, r *http.Request) {
 		nil,
 	)
 }
+
+// MethodNotAllowed writes a 405 Method Not Allowed response.
+func MethodNotAllowed(w http.ResponseWriter, r *http.Request) {
+	WriteProblem(w, r, http.StatusMethodNotAllowed, "Method Not Allowed",
+		"The method is not supported for this resource.", nil)
+}

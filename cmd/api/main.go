@@ -11,10 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
+	"github.com/Monster-yk/cerberus/internal/api"
 	"github.com/Monster-yk/cerberus/internal/config"
-	"github.com/Monster-yk/cerberus/internal/httpx"
 )
 
 func main() {
@@ -28,25 +26,12 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Routes
-	r := chi.NewRouter()
-	r.Use(httpx.RequestID)
-	r.Use(httpx.WithLogger(logger))
-	r.Use(httpx.RequestLogger)
-	r.Use(httpx.Recoverer)
-
-	r.NotFound(httpx.NotFound)
-
-	r.Route("/v1", func(r chi.Router) {
-		r.Get("/repositories", listRepositories)
-		r.Post("/repositories", createRepository)
-		r.Get("/repositories/{id}", getRepository)
-	})
+	handler := api.NewRouter(api.Deps{Logger: logger})
 
 	// Create a new HTTP server with the router and timeouts
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           r,
+		Handler:           handler,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
