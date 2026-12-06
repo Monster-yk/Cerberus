@@ -14,7 +14,7 @@ ROADMAP.md
 *.dylib
 *.test
 
-coverage output
+# Coverage output
 cover.out
 coverage.out
 coverage.html
@@ -28,7 +28,6 @@ coverage.html
 !.env.example
 *.pem
 *.key
-# Test and
 # Editors and IDEs
 .vscode/
 .idea/

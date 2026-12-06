@@ -11,6 +11,24 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: cerberus
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: cerberus_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cerberus -d cerberus_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      CERBERUS_TEST_DATABASE_URL: postgres://cerberus:test@localhost:5432/cerberus_test?sslmode=disable
+
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -24,8 +42,64 @@ jobs:
       - name: Download dependencies
         run: go mod download
 
+      - name: Check go.mod is tidy
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)"
+
       - name: Build
         run: go build ./...
 
-      - name: Test
-        run: go test ./...
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test (race detector, real Postgres)
+        run: go test -race -count=1 ./...
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  sqlc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: sqlc-dev/setup-sqlc@v4
+        with:
+          sqlc-version: "1.31.1"
+      - name: Generated code is up to date
+        run: |
+          sqlc generate
+          git diff --exit-code internal/store/db
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build API image
+        run: docker build --build-arg SERVICE=api -t cerberus-api:ci .
+      - name: Image size
+        run: docker images cerberus-api:ci
