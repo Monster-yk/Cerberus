@@ -13,22 +13,75 @@ import (
 
 	"github.com/Monster-yk/cerberus/internal/api"
 	"github.com/Monster-yk/cerberus/internal/config"
+	"github.com/Monster-yk/cerberus/internal/httpx"
+	"github.com/Monster-yk/cerberus/internal/logx"
+	"github.com/Monster-yk/cerberus/internal/repos"
+	"github.com/Monster-yk/cerberus/internal/scans"
+	"github.com/Monster-yk/cerberus/internal/store"
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	slog.SetDefault(logger)
-
-	// Load config first so a bad environment fails fast.
-	cfg, err := config.Load()
-	if err != nil {
-		logger.Error("invalid configuration", "err", err)
+	if err := run(); err != nil {
+		slog.Error("api exited with error", "err", err)
 		os.Exit(1)
 	}
+}
 
-	handler := api.NewRouter(api.Deps{Logger: logger})
+// run holds the real startup so deferred cleanups execute before os.Exit.
+func run() error {
+	// Config first so a bad environment fails fast.
+	cfg, err := config.Load()
+	if err != nil {
+		slog.Error("invalid configuration", "err", err)
+		return err
+	}
 
-	// Create a new HTTP server with the router and timeouts
+	logger := logx.New(os.Stdout, cfg.LogLevel)
+	slog.SetDefault(logger)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Database
+	pool, err := store.NewPool(ctx, cfg.DatabaseURL, store.PoolOptions{MaxConns: cfg.DBMaxConns})
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	if cfg.AutoMigrate {
+		if err := store.MigrateUp(ctx, pool); err != nil {
+			return err
+		}
+		logger.Info("migrations applied")
+	}
+
+	st := store.New(pool)
+	orgID, err := st.EnsureOrg(ctx, cfg.DefaultOrgSlug, cfg.DefaultOrgSlug)
+	if err != nil {
+		return err
+	}
+
+	// Services (handler -> service -> store)
+	repoSvc := repos.NewService(st)
+	scanSvc := scans.NewService(st, st.RepositoryExists)
+
+	var limiter *httpx.RateLimiter
+	if cfg.RateLimitRPS > 0 {
+		limiter = httpx.NewRateLimiter(cfg.RateLimitRPS, cfg.RateLimitBurst)
+		go limiter.Run(ctx)
+	}
+
+	handler := api.NewRouter(api.Deps{
+		Logger:      logger,
+		ReadyChecks: []httpx.Check{{Name: "postgres", Fn: st.Ping}},
+		OrgID:       orgID,
+		Repos:       repoSvc,
+		Scans:       scanSvc,
+		CORSOrigins: cfg.CORSOrigins,
+		RateLimiter: limiter,
+	})
+
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           handler,
@@ -36,44 +89,32 @@ func main() {
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 		ReadHeaderTimeout: 5 * time.Second,
+		MaxHeaderBytes:    1 << 20,
 	}
 
-	// Create a context that is canceled when an interrupt signal is received
-	ctx, stop := signal.NotifyContext(
-		context.Background(),
-		os.Interrupt,
-		syscall.SIGTERM,
-	)
-	defer stop()
-
 	errCh := make(chan error, 1)
-	// Start the server in a separate goroutine
 	go func() {
-		logger.Info("starting server", "addr", cfg.HTTPAddr)
+		logger.Info("server starting", "addr", cfg.HTTPAddr)
 		errCh <- srv.ListenAndServe()
 	}()
 
 	select {
 	case err := <-errCh:
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logger.Error("server stopped unexpectedly", "err", err)
-			os.Exit(1)
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
 		}
+		return nil
 	case <-ctx.Done():
-		logger.Info("shutting down server")
-		shutdownCtx, cancel := context.WithTimeout(
-			context.Background(),
-			10*time.Second,
-		)
-		defer cancel()
-
-		if err := srv.Shutdown(shutdownCtx); err != nil {
-			logger.Error("graceful shutdown failed", "err", err)
-		}
-
-		err := <-errCh
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logger.Error("server stopped unexpectedly", "err", err)
-		}
 	}
+
+	logger.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return err
+	}
+	if err := <-errCh; !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
 }

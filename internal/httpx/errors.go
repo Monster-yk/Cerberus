@@ -56,3 +56,8 @@ func MethodNotAllowed(w http.ResponseWriter, r *http.Request) {
 	WriteProblem(w, r, http.StatusMethodNotAllowed, "Method Not Allowed",
 		"The method is not supported for this resource.", nil)
 }
+
+// Conflict writes a 409 Conflict response.
+func Conflict(w http.ResponseWriter, r *http.Request, detail string) {
+	WriteProblem(w, r, http.StatusConflict, "Conflict", detail, nil)
+}

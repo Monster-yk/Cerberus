@@ -1,0 +1,305 @@
+openapi: 3.1.0
+info:
+  title: Cerberus API
+  version: 0.1.0
+  description: |
+    REST API for Cerberus, a DevSecOps platform that scans pull requests for
+    leaked secrets, vulnerable dependencies and insecure code.
+
+    Errors use RFC 9457 problem details (`application/problem+json`).
+    Lists use cursor pagination: pass `next_cursor` back as `?cursor=`.
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: health
+  - name: repositories
+  - name: scans
+
+paths:
+  /healthz:
+    get:
+      tags: [health]
+      summary: Liveness probe
+      operationId: healthz
+      responses:
+        "200":
+          description: The process is alive.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+
+  /readyz:
+    get:
+      tags: [health]
+      summary: Readiness probe (checks the database)
+      operationId: readyz
+      responses:
+        "200":
+          description: Ready to serve traffic.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+        "503":
+          description: A dependency is unavailable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+
+  /v1/repositories:
+    get:
+      tags: [repositories]
+      summary: List repositories
+      operationId: listRepositories
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of repositories, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RepositoryList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    post:
+      tags: [repositories]
+      summary: Register a repository
+      operationId: createRepository
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateRepositoryRequest" }
+      responses:
+        "201":
+          description: Created.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Repository" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/repositories/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [repositories]
+      summary: Get a repository
+      operationId: getRepository
+      responses:
+        "200":
+          description: The repository.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Repository" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [repositories]
+      summary: Delete a repository and all its scans and findings
+      operationId: deleteRepository
+      responses:
+        "204": { description: Deleted. }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/repositories/{id}/scans:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [scans]
+      summary: List a repository's scans
+      operationId: listScans
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of scans, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScanList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [scans]
+      summary: Queue a scan of a commit
+      description: |
+        Send an `Idempotency-Key` header to make retries safe: repeating the
+        request with the same key returns the original scan with status 200
+        and `Idempotent-Replayed: true` instead of creating a duplicate.
+        Reusing a key for a different commit or repository returns 409.
+      operationId: createScan
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string, maxLength: 255 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateScanRequest" }
+      responses:
+        "201":
+          description: Scan queued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scan" }
+        "200":
+          description: Replay of an earlier request with the same Idempotency-Key.
+          headers:
+            Idempotent-Replayed:
+              schema: { type: string, enum: ["true"] }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scan" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/scans/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [scans]
+      summary: Get a scan
+      operationId: getScan
+      responses:
+        "200":
+          description: The scan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scan" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+components:
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque value from a previous response's `next_cursor`.
+      schema: { type: string }
+
+  responses:
+    BadRequest:
+      description: Invalid input.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: No such resource.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: Conflicts with existing state.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooManyRequests:
+      description: Rate limit exceeded.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    Status:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, examples: [ok] }
+        check: { type: string, description: Name of the failing check (503 only). }
+
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
+
+    CreateRepositoryRequest:
+      type: object
+      required: [url]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          description: Defaults to the URL path, e.g. `owner/repo`.
+        url: { type: string, format: uri, maxLength: 2048 }
+        default_branch: { type: string, maxLength: 255, default: main }
+
+    Repository:
+      type: object
+      required: [id, name, url, default_branch, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        url: { type: string }
+        default_branch: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    RepositoryList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Repository" }
+        next_cursor: { type: string }
+
+    CreateScanRequest:
+      type: object
+      required: [commit_sha]
+      additionalProperties: false
+      properties:
+        commit_sha: { type: string, pattern: "^[0-9a-fA-F]{7,64}$" }
+
+    Scan:
+      type: object
+      required: [id, repository_id, commit_sha, status, trigger, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        repository_id: { type: string, format: uuid }
+        commit_sha: { type: string }
+        status: { type: string, enum: [queued, running, succeeded, failed, cancelled] }
+        trigger: { type: string, enum: [manual, pull_request, push, schedule] }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    ScanList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Scan" }
+        next_cursor: { type: string }

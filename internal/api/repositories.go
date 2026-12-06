@@ -1,62 +1,135 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strings"
+	"time"
 
-	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/Monster-yk/cerberus/internal/httpx"
+	"github.com/Monster-yk/cerberus/internal/page"
+	"github.com/Monster-yk/cerberus/internal/repos"
 )
+
+// RepoService is what the repository handlers need. Defined here, where it is used.
+type RepoService interface {
+	Create(ctx context.Context, orgID uuid.UUID, in repos.CreateInput) (repos.Repository, error)
+	Get(ctx context.Context, orgID, id uuid.UUID) (repos.Repository, error)
+	List(ctx context.Context, orgID uuid.UUID, cursor string, limit int) (page.Page[repos.Repository], error)
+	Delete(ctx context.Context, orgID, id uuid.UUID) error
+}
 
 // CreateRepoRequest is the body for POST /v1/repositories.
 type CreateRepoRequest struct {
-	Name string `json:"name"`
-	URL  string `json:"url"`
+	Name          string `json:"name"`
+	URL           string `json:"url"`
+	DefaultBranch string `json:"default_branch"`
 }
 
-// Validate checks required fields and length limits.
+// Validate checks presence and length; the service checks URL semantics.
 func (r CreateRepoRequest) Validate() []httpx.FieldError {
 	var errs []httpx.FieldError
-
-	switch name := strings.TrimSpace(r.Name); {
-	case name == "":
-		errs = append(errs, httpx.FieldError{Field: "name", Message: "required"})
-	case len(name) > 100:
-		errs = append(errs, httpx.FieldError{Field: "name", Message: "must be at most 100 characters"})
+	if len(strings.TrimSpace(r.Name)) > 200 {
+		errs = append(errs, httpx.FieldError{Field: "name", Message: "must be at most 200 characters"})
 	}
-
-	switch url := strings.TrimSpace(r.URL); {
-	case url == "":
+	switch u := strings.TrimSpace(r.URL); {
+	case u == "":
 		errs = append(errs, httpx.FieldError{Field: "url", Message: "required"})
-	case len(url) > 2048:
+	case len(u) > 2048:
 		errs = append(errs, httpx.FieldError{Field: "url", Message: "must be at most 2048 characters"})
 	}
-
+	if len(r.DefaultBranch) > 255 {
+		errs = append(errs, httpx.FieldError{Field: "default_branch", Message: "must be at most 255 characters"})
+	}
 	return errs
 }
 
-func listRepositories(w http.ResponseWriter, _ *http.Request) {
-	httpx.WriteJSON(w, http.StatusOK, []string{})
+type repoResponse struct {
+	ID            uuid.UUID `json:"id"`
+	Name          string    `json:"name"`
+	URL           string    `json:"url"`
+	DefaultBranch string    `json:"default_branch"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
-func getRepository(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"id": id})
+func toRepoResponse(r repos.Repository) repoResponse {
+	return repoResponse{
+		ID: r.ID, Name: r.FullName, URL: r.URL, DefaultBranch: r.DefaultBranch,
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+	}
 }
 
-func createRepository(w http.ResponseWriter, r *http.Request) {
-	var input CreateRepoRequest
+type listResponse[T any] struct {
+	Items      []T    `json:"items"`
+	NextCursor string `json:"next_cursor,omitempty"`
+}
 
-	fieldErrors := httpx.DecodeJSONWithValidation(w, r, &input)
-	if len(fieldErrors) > 0 {
-		httpx.BadRequest(
-			w,
-			r,
-			"One or more fields failed validation",
-			fieldErrors,
-		)
+type repoHandlers struct {
+	svc   RepoService
+	orgID uuid.UUID
+}
+
+func (h repoHandlers) create(w http.ResponseWriter, r *http.Request) {
+	var in CreateRepoRequest
+	if fe := httpx.DecodeJSONWithValidation(w, r, &in); len(fe) > 0 {
+		httpx.BadRequest(w, r, "One or more fields failed validation", fe)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusCreated, input)
+	repo, err := h.svc.Create(r.Context(), h.orgID, repos.CreateInput{
+		FullName: in.Name, URL: in.URL, DefaultBranch: in.DefaultBranch,
+	})
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Location", "/v1/repositories/"+repo.ID.String())
+	httpx.WriteJSON(w, http.StatusCreated, toRepoResponse(repo))
+}
+
+func (h repoHandlers) list(w http.ResponseWriter, r *http.Request) {
+	cursor, limit, err := pageParams(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	p, err := h.svc.List(r.Context(), h.orgID, cursor, limit)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	out := listResponse[repoResponse]{Items: make([]repoResponse, len(p.Items)), NextCursor: p.NextCursor}
+	for i, repo := range p.Items {
+		out.Items[i] = toRepoResponse(repo)
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+func (h repoHandlers) get(w http.ResponseWriter, r *http.Request) {
+	id, err := uuidParam(r, "id")
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	repo, err := h.svc.Get(r.Context(), h.orgID, id)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toRepoResponse(repo))
+}
+
+func (h repoHandlers) delete(w http.ResponseWriter, r *http.Request) {
+	id, err := uuidParam(r, "id")
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := h.svc.Delete(r.Context(), h.orgID, id); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
