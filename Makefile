@@ -3,7 +3,7 @@ BUILD_DIR := bin
 COMPOSE := docker compose -f deploy/compose/docker-compose.yml
 DEV_DATABASE_URL ?= postgres://cerberus:dev@localhost:5432/cerberus?sslmode=disable
 
-.PHONY: all build run test test-short fmt vet lint tidy clean help sqlc migrate migrate-down migrate-status psql up down logs dev
+.PHONY: all build run test test-short fmt vet lint tidy clean help sqlc migrate migrate-down migrate-status psql up down logs dev proto
 
 all: build
 
@@ -22,6 +22,11 @@ test-short:
 
 sqlc:
 	sqlc generate
+
+proto:
+	buf lint
+	buf format -w
+	buf generate
 
 migrate:
 	DATABASE_URL="$(DEV_DATABASE_URL)" go run ./cmd/migrate up

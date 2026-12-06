@@ -31,7 +31,8 @@ type Config struct {
 	// Pipeline services (Phase 3).
 	NATSURL              string
 	GRPCAddr             string // API's internal gRPC listener
-	FindingsAddr         string // where workers/notifier reach the gRPC Findings service
+	FindingsAddr         string // where workers/notifier reach the gRPC Findings service; empty = read Postgres directly
+	InternalToken        string // shared bearer token for internal gRPC calls
 	GitHubAPIURL         string
 	GitHubAppID          int64
 	GitHubPrivateKeyPath string
@@ -80,7 +81,8 @@ func Load() (Config, error) {
 
 	c.NATSURL = getenv("NATS_URL", "nats://localhost:4222")
 	c.GRPCAddr = getenv("GRPC_ADDR", ":9090")
-	c.FindingsAddr = getenv("FINDINGS_ADDR", "localhost:9090")
+	c.FindingsAddr = os.Getenv("FINDINGS_ADDR")
+	c.InternalToken = os.Getenv("INTERNAL_TOKEN")
 	c.GitHubAPIURL = getenv("GITHUB_API_URL", "https://api.github.com")
 	c.GitHubPrivateKeyPath = os.Getenv("GITHUB_APP_PRIVATE_KEY_PATH")
 	c.GitHubWebhookSecret = os.Getenv("GITHUB_WEBHOOK_SECRET")

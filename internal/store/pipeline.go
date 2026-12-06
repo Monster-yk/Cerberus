@@ -319,3 +319,20 @@ func (s *Store) ListScanFindings(ctx context.Context, scanID uuid.UUID) ([]db.Fi
 	rows, err := s.q.ListScanFindings(ctx, scanID)
 	return rows, mapErr(err)
 }
+
+// JobRef rebuilds the queue message for a job so findings submitted out of
+// band (over gRPC) can be stored with CompleteJob.
+func (s *Store) JobRef(ctx context.Context, jobID uuid.UUID) (queue.ScanJob, error) {
+	job, err := s.q.GetScanJob(ctx, jobID)
+	if err != nil {
+		return queue.ScanJob{}, mapErr(err)
+	}
+	sc, err := s.q.GetScan(ctx, db.GetScanParams{OrgID: job.OrgID, ID: job.ScanID})
+	if err != nil {
+		return queue.ScanJob{}, mapErr(err)
+	}
+	return queue.ScanJob{
+		Version: queue.Version, JobID: job.ID, ScanID: job.ScanID, OrgID: job.OrgID,
+		RepositoryID: sc.RepositoryID, Scanner: job.Scanner,
+	}, nil
+}

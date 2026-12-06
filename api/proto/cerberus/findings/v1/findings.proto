@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package cerberus.findings.v1;
+
+option go_package = "github.com/Monster-yk/cerberus/internal/gen/cerberus/findings/v1;findingsv1";
+
+// FindingsService is the internal API that owns scan findings. The notifier
+// reads through it; external scanners (e.g. the CLI in CI) write through it.
+service FindingsService {
+  // ListFindings returns a scan's findings, most severe first, in pages.
+  rpc ListFindings(ListFindingsRequest) returns (ListFindingsResponse);
+  // UpsertFindings replaces the findings of one scanner job and completes it.
+  rpc UpsertFindings(UpsertFindingsRequest) returns (UpsertFindingsResponse);
+}
+
+enum Severity {
+  SEVERITY_UNSPECIFIED = 0;
+  SEVERITY_INFO = 1;
+  SEVERITY_LOW = 2;
+  SEVERITY_MEDIUM = 3;
+  SEVERITY_HIGH = 4;
+  SEVERITY_CRITICAL = 5;
+}
+
+message Finding {
+  string id = 1; // set by the server
+  string scanner = 2;
+  string rule_id = 3;
+  string title = 4;
+  Severity severity = 5;
+  string file = 6;
+  int32 start_line = 7;
+  int32 end_line = 8;
+  string snippet = 9;
+  string message = 10;
+  string remediation = 11;
+  string cwe = 12;
+  string fingerprint = 13;
+  bool is_new = 14;
+  bool on_changed_line = 15;
+}
+
+message ListFindingsRequest {
+  string scan_id = 1;
+  int32 page_size = 2; // default 500, max 1000
+  string page_token = 3;
+}
+
+message ListFindingsResponse {
+  repeated Finding findings = 1;
+  string next_page_token = 2;
+}
+
+message UpsertFindingsRequest {
+  string job_id = 1;
+  repeated Finding findings = 2;
+  // When set, the job is marked failed with this message instead of succeeded.
+  string error = 3;
+}
+
+message UpsertFindingsResponse {
+  int32 stored = 1;
+  bool scan_completed = 2;
+}

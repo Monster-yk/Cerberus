@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -13,11 +14,17 @@ import (
 
 	"github.com/Monster-yk/cerberus/internal/api"
 	"github.com/Monster-yk/cerberus/internal/config"
+	findingsv1 "github.com/Monster-yk/cerberus/internal/gen/cerberus/findings/v1"
+	"github.com/Monster-yk/cerberus/internal/grpcx"
 	"github.com/Monster-yk/cerberus/internal/httpx"
 	"github.com/Monster-yk/cerberus/internal/logx"
+	"github.com/Monster-yk/cerberus/internal/notifier"
 	"github.com/Monster-yk/cerberus/internal/repos"
 	"github.com/Monster-yk/cerberus/internal/scans"
 	"github.com/Monster-yk/cerberus/internal/store"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
 func main() {
@@ -91,6 +98,25 @@ func run() error {
 		ReadHeaderTimeout: 5 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
+
+	// Internal gRPC Findings service.
+	if cfg.InternalToken == "" {
+		logger.Warn("INTERNAL_TOKEN is empty; gRPC Findings service is unauthenticated")
+	}
+	grpcSrv := grpc.NewServer(grpcx.ServerInterceptors(logger, cfg.InternalToken))
+	findingsv1.RegisterFindingsServiceServer(grpcSrv, &grpcx.Server{Findings: notifier.PGFindings{Store: st}, Store: st})
+	healthpb.RegisterHealthServer(grpcSrv, health.NewServer())
+	grpcLis, err := net.Listen("tcp", cfg.GRPCAddr)
+	if err != nil {
+		return err
+	}
+	defer grpcSrv.GracefulStop()
+	go func() {
+		logger.Info("grpc server starting", "addr", cfg.GRPCAddr)
+		if err := grpcSrv.Serve(grpcLis); err != nil {
+			logger.Error("grpc server stopped", "err", err)
+		}
+	}()
 
 	errCh := make(chan error, 1)
 	go func() {
