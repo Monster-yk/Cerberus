@@ -11,18 +11,36 @@ import (
 )
 
 type Finding struct {
-	ID           uuid.UUID
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	ScanID        uuid.UUID
+	RepositoryID  uuid.UUID
+	Scanner       string
+	RuleID        string
+	Severity      string
+	Title         string
+	FilePath      string
+	Line          int32
+	Fingerprint   string
+	Status        string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	EndLine       int32
+	Snippet       string
+	Message       string
+	Remediation   string
+	Cwe           string
+	JobID         *uuid.UUID
+	IsNew         bool
+	OnChangedLine bool
+}
+
+type Installation struct {
+	ID           int64
 	OrgID        uuid.UUID
-	ScanID       uuid.UUID
-	RepositoryID uuid.UUID
-	Scanner      string
-	RuleID       string
-	Severity     string
-	Title        string
-	FilePath     string
-	Line         int32
-	Fingerprint  string
-	Status       string
+	AccountLogin string
+	AccountType  string
+	Suspended    bool
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -35,21 +53,36 @@ type Membership struct {
 }
 
 type Org struct {
-	ID        uuid.UUID
-	Slug      string
-	Name      string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID              uuid.UUID
+	Slug            string
+	Name            string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	GithubAccountID *int64
+}
+
+type Outbox struct {
+	ID          int64
+	MsgID       string
+	Subject     string
+	Payload     []byte
+	Attempts    int32
+	CreatedAt   time.Time
+	PublishedAt *time.Time
 }
 
 type Repository struct {
-	ID            uuid.UUID
-	OrgID         uuid.UUID
-	FullName      string
-	Url           string
-	DefaultBranch string
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	ID             uuid.UUID
+	OrgID          uuid.UUID
+	FullName       string
+	Url            string
+	DefaultBranch  string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	GithubID       *int64
+	InstallationID *int64
+	Private        bool
+	FailOn         string
 }
 
 type Scan struct {
@@ -64,6 +97,26 @@ type Scan struct {
 	FinishedAt     *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	PrNumber       *int32
+	HeadRef        string
+	BaseRef        string
+	BaseSha        string
+	CheckRunID     *int64
+	Error          string
+}
+
+type ScanJob struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	ScanID     uuid.UUID
+	Scanner    string
+	Status     string
+	Attempts   int32
+	Error      string
+	StartedAt  *time.Time
+	FinishedAt *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 type User struct {
@@ -72,4 +125,10 @@ type User struct {
 	Name      string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+type WebhookDelivery struct {
+	DeliveryID string
+	Event      string
+	ReceivedAt time.Time
 }

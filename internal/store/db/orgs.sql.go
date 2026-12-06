@@ -13,7 +13,7 @@ const ensureOrg = `-- name: EnsureOrg :one
 INSERT INTO orgs (slug, name)
 VALUES ($1, $2)
 ON CONFLICT (slug) DO UPDATE SET slug = EXCLUDED.slug
-RETURNING id, slug, name, created_at, updated_at
+RETURNING id, slug, name, created_at, updated_at, github_account_id
 `
 
 type EnsureOrgParams struct {
@@ -31,12 +31,13 @@ func (q *Queries) EnsureOrg(ctx context.Context, arg EnsureOrgParams) (Org, erro
 		&i.Name,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GithubAccountID,
 	)
 	return i, err
 }
 
 const getOrgBySlug = `-- name: GetOrgBySlug :one
-SELECT id, slug, name, created_at, updated_at FROM orgs WHERE slug = $1
+SELECT id, slug, name, created_at, updated_at, github_account_id FROM orgs WHERE slug = $1
 `
 
 func (q *Queries) GetOrgBySlug(ctx context.Context, slug string) (Org, error) {
@@ -48,6 +49,7 @@ func (q *Queries) GetOrgBySlug(ctx context.Context, slug string) (Org, error) {
 		&i.Name,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GithubAccountID,
 	)
 	return i, err
 }

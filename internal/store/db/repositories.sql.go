@@ -15,7 +15,7 @@ import (
 const createRepository = `-- name: CreateRepository :one
 INSERT INTO repositories (org_id, full_name, url, default_branch)
 VALUES ($1, $2, $3, $4)
-RETURNING id, org_id, full_name, url, default_branch, created_at, updated_at
+RETURNING id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on
 `
 
 type CreateRepositoryParams struct {
@@ -41,6 +41,10 @@ func (q *Queries) CreateRepository(ctx context.Context, arg CreateRepositoryPara
 		&i.DefaultBranch,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GithubID,
+		&i.InstallationID,
+		&i.Private,
+		&i.FailOn,
 	)
 	return i, err
 }
@@ -64,7 +68,7 @@ func (q *Queries) DeleteRepository(ctx context.Context, arg DeleteRepositoryPara
 }
 
 const getRepository = `-- name: GetRepository :one
-SELECT id, org_id, full_name, url, default_branch, created_at, updated_at FROM repositories
+SELECT id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on FROM repositories
 WHERE org_id = $1 AND id = $2
 `
 
@@ -84,12 +88,16 @@ func (q *Queries) GetRepository(ctx context.Context, arg GetRepositoryParams) (R
 		&i.DefaultBranch,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GithubID,
+		&i.InstallationID,
+		&i.Private,
+		&i.FailOn,
 	)
 	return i, err
 }
 
 const listRepositories = `-- name: ListRepositories :many
-SELECT id, org_id, full_name, url, default_branch, created_at, updated_at FROM repositories
+SELECT id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on FROM repositories
 WHERE org_id = $1
   AND (
     $2::timestamptz IS NULL
@@ -129,6 +137,10 @@ func (q *Queries) ListRepositories(ctx context.Context, arg ListRepositoriesPara
 			&i.DefaultBranch,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.GithubID,
+			&i.InstallationID,
+			&i.Private,
+			&i.FailOn,
 		); err != nil {
 			return nil, err
 		}

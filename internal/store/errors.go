@@ -38,3 +38,7 @@ func mapErr(err error) error {
 	}
 	return err
 }
+
+func isNotFound(err error) bool {
+	return errors.Is(err, pgx.ErrNoRows)
+}

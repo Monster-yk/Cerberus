@@ -7,9 +7,10 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
-// Config holds the configuration values for the API service.
+// Config holds configuration for every Cerberus binary; each one checks the parts it needs.
 type Config struct {
 	HTTPAddr    string
 	DatabaseURL string
@@ -26,6 +27,22 @@ type Config struct {
 	DBMaxConns int32
 	// AutoMigrate applies pending migrations at startup (handy in dev).
 	AutoMigrate bool
+
+	// Pipeline services (Phase 3).
+	NATSURL              string
+	GRPCAddr             string // API's internal gRPC listener
+	FindingsAddr         string // where workers/notifier reach the gRPC Findings service
+	GitHubAPIURL         string
+	GitHubAppID          int64
+	GitHubPrivateKeyPath string
+	GitHubWebhookSecret  string
+	CheckName            string
+	Scanners             []string      // scanners the scheduler fans out to
+	WorkerConcurrency    int           // jobs per worker process
+	OrgJobLimit          int           // running jobs per org across all workers
+	JobTimeout           time.Duration // deadline for one scanner job
+	MaxRepoBytes         int64         // cap on a downloaded repository tarball
+	SandboxImage         string        // image for container-isolated scanners
 }
 
 // Load reads the environment, applies defaults, and reports every problem at
@@ -61,6 +78,33 @@ func Load() (Config, error) {
 		errs = append(errs, errors.New("AUTO_MIGRATE must be true or false"))
 	}
 
+	c.NATSURL = getenv("NATS_URL", "nats://localhost:4222")
+	c.GRPCAddr = getenv("GRPC_ADDR", ":9090")
+	c.FindingsAddr = getenv("FINDINGS_ADDR", "localhost:9090")
+	c.GitHubAPIURL = getenv("GITHUB_API_URL", "https://api.github.com")
+	c.GitHubPrivateKeyPath = os.Getenv("GITHUB_APP_PRIVATE_KEY_PATH")
+	c.GitHubWebhookSecret = os.Getenv("GITHUB_WEBHOOK_SECRET")
+	c.CheckName = getenv("CHECK_NAME", "Cerberus")
+	c.Scanners = splitList(getenv("SCANNERS", "fake"))
+	c.SandboxImage = getenv("SANDBOX_IMAGE", "alpine:3.20")
+	if v := os.Getenv("GITHUB_APP_ID"); v != "" {
+		if c.GitHubAppID, err = strconv.ParseInt(v, 10, 64); err != nil || c.GitHubAppID <= 0 {
+			errs = append(errs, errors.New("GITHUB_APP_ID must be a positive integer"))
+		}
+	}
+	if c.WorkerConcurrency, err = strconv.Atoi(getenv("WORKER_CONCURRENCY", "4")); err != nil || c.WorkerConcurrency < 1 {
+		errs = append(errs, errors.New("WORKER_CONCURRENCY must be a positive integer"))
+	}
+	if c.OrgJobLimit, err = strconv.Atoi(getenv("ORG_JOB_LIMIT", "4")); err != nil || c.OrgJobLimit < 1 {
+		errs = append(errs, errors.New("ORG_JOB_LIMIT must be a positive integer"))
+	}
+	if c.JobTimeout, err = time.ParseDuration(getenv("JOB_TIMEOUT", "10m")); err != nil || c.JobTimeout <= 0 {
+		errs = append(errs, errors.New("JOB_TIMEOUT must be a positive duration like 10m"))
+	}
+	if c.MaxRepoBytes, err = strconv.ParseInt(getenv("MAX_REPO_BYTES", "524288000"), 10, 64); err != nil || c.MaxRepoBytes <= 0 {
+		errs = append(errs, errors.New("MAX_REPO_BYTES must be a positive integer"))
+	}
+
 	for _, o := range c.CORSOrigins {
 		if o == "*" {
 			errs = append(errs, errors.New("CORS_ALLOWED_ORIGINS must not be * (credentials are allowed)"))
@@ -70,6 +114,26 @@ func Load() (Config, error) {
 	}
 
 	return c, errors.Join(errs...)
+}
+
+// RequireGitHubApp reports which GitHub App settings are missing.
+func (c Config) RequireGitHubApp() error {
+	var errs []error
+	if c.GitHubAppID == 0 {
+		errs = append(errs, errors.New("GITHUB_APP_ID is required"))
+	}
+	if c.GitHubPrivateKeyPath == "" {
+		errs = append(errs, errors.New("GITHUB_APP_PRIVATE_KEY_PATH is required"))
+	}
+	return errors.Join(errs...)
+}
+
+// RequireWebhookSecret reports a missing or weak webhook secret.
+func (c Config) RequireWebhookSecret() error {
+	if len(c.GitHubWebhookSecret) < 16 {
+		return errors.New("GITHUB_WEBHOOK_SECRET is required (at least 16 characters)")
+	}
+	return nil
 }
 
 func getenv(key, def string) string {
