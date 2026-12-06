@@ -26,9 +26,9 @@ func main() {
 	app.Main("worker", run)
 }
 
-// Registry lists every scanner this worker can run.
-func registry() *scanner.Registry {
-	return scanner.NewRegistry(fake.Scanner{}, secrets.New(nil))
+// registry lists every scanner this worker can run.
+func registry(extra ...scanner.Scanner) *scanner.Registry {
+	return scanner.NewRegistry(append([]scanner.Scanner{fake.Scanner{}, secrets.New(nil)}, extra...)...)
 }
 
 func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
@@ -57,7 +57,11 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		}
 	}()
 
-	reg := registry()
+	blobs, err := app.Artifacts(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+	reg := registry(app.DepsScanner(cfg, st, blobs, log))
 	w := &worker.Worker{
 		Store:       st,
 		Fetcher:     worker.GitHubFetcher{Client: gh, MaxBytes: cfg.MaxRepoBytes, Limits: archive.DefaultLimits},

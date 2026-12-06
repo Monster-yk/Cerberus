@@ -44,6 +44,16 @@ type Config struct {
 	JobTimeout           time.Duration // deadline for one scanner job
 	MaxRepoBytes         int64         // cap on a downloaded repository tarball
 	SandboxImage         string        // image for container-isolated scanners
+
+	// Dependency scanning (Phase 5).
+	VulnSource       string        // "mirror" (Postgres) or "osv" (api.osv.dev)
+	VulnSyncInterval time.Duration // how often cmd/vulndb refreshes feeds
+	VulnEcosystems   []string      // OSV ecosystems to mirror
+	MinIOEndpoint    string        // host:port; empty disables artifact upload
+	MinIOAccessKey   string
+	MinIOSecretKey   string
+	MinIOBucket      string
+	MinIOSecure      bool
 }
 
 // Load reads the environment, applies defaults, and reports every problem at
@@ -87,7 +97,7 @@ func Load() (Config, error) {
 	c.GitHubPrivateKeyPath = os.Getenv("GITHUB_APP_PRIVATE_KEY_PATH")
 	c.GitHubWebhookSecret = os.Getenv("GITHUB_WEBHOOK_SECRET")
 	c.CheckName = getenv("CHECK_NAME", "Cerberus")
-	c.Scanners = splitList(getenv("SCANNERS", "secrets"))
+	c.Scanners = splitList(getenv("SCANNERS", "secrets,deps"))
 	c.SandboxImage = getenv("SANDBOX_IMAGE", "alpine:3.20")
 	if v := os.Getenv("GITHUB_APP_ID"); v != "" {
 		if c.GitHubAppID, err = strconv.ParseInt(v, 10, 64); err != nil || c.GitHubAppID <= 0 {
@@ -105,6 +115,22 @@ func Load() (Config, error) {
 	}
 	if c.MaxRepoBytes, err = strconv.ParseInt(getenv("MAX_REPO_BYTES", "524288000"), 10, 64); err != nil || c.MaxRepoBytes <= 0 {
 		errs = append(errs, errors.New("MAX_REPO_BYTES must be a positive integer"))
+	}
+
+	c.VulnSource = getenv("VULN_SOURCE", "mirror")
+	if c.VulnSource != "mirror" && c.VulnSource != "osv" {
+		errs = append(errs, errors.New("VULN_SOURCE must be mirror or osv"))
+	}
+	if c.VulnSyncInterval, err = time.ParseDuration(getenv("VULNDB_SYNC_INTERVAL", "6h")); err != nil || c.VulnSyncInterval < time.Minute {
+		errs = append(errs, errors.New("VULNDB_SYNC_INTERVAL must be a duration of at least 1m"))
+	}
+	c.VulnEcosystems = splitList(getenv("VULNDB_ECOSYSTEMS", "Go,npm,PyPI,Maven,crates.io"))
+	c.MinIOEndpoint = os.Getenv("MINIO_ENDPOINT")
+	c.MinIOAccessKey = os.Getenv("MINIO_ACCESS_KEY")
+	c.MinIOSecretKey = os.Getenv("MINIO_SECRET_KEY")
+	c.MinIOBucket = getenv("MINIO_BUCKET", "cerberus-artifacts")
+	if c.MinIOSecure, err = strconv.ParseBool(getenv("MINIO_SECURE", "false")); err != nil {
+		errs = append(errs, errors.New("MINIO_SECURE must be true or false"))
 	}
 
 	for _, o := range c.CORSOrigins {

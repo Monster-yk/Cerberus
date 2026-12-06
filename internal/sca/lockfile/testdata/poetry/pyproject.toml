@@ -1,0 +1,6 @@
+[tool.poetry.dependencies]
+python = "^3.9"
+requests = "^2.25"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^6.2"

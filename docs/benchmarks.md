@@ -71,3 +71,20 @@ No live credentials were found.
   gate (3.5 bits per character) and the stopwords remove the obvious
   placeholders. What remains is mostly a judgement call, and inline
   suppression is the right tool for it.
+
+## Dependency scanner (step 292)
+
+These numbers are from synthetic package-lock.json v3 monorepos where each
+package depends on the next three, and come from
+`go test ./internal/sca -run Load -v` and `-bench 50000`. They cover
+parsing, the graph, matching against an in-memory source, findings and the
+SBOM.
+
+| Packages | Time | Allocated |
+|---:|---:|---:|
+| 5,000 | 0.28 s | 47 MB |
+| 50,000 | 2.8 s | 477 MB |
+
+Limits: a single lockfile is capped at 64 MiB (`lockfile.MaxBytes`).
+Decoding JSON dominates memory. A streaming decoder for package-lock.json
+is the next optimisation if 100k+ package monorepos show up.

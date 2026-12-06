@@ -336,3 +336,16 @@ func (s *Store) JobRef(ctx context.Context, jobID uuid.UUID) (queue.ScanJob, err
 		RepositoryID: sc.RepositoryID, Scanner: job.Scanner,
 	}, nil
 }
+
+// BaselineScanID returns the latest successful default-branch scan of a
+// repository, other than scanID (ok=false if there is none).
+func (s *Store) BaselineScanID(ctx context.Context, scanID, repoID uuid.UUID) (uuid.UUID, bool, error) {
+	base, err := s.q.LatestBaselineScan(ctx, repoID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && base.ID == scanID) {
+		return uuid.Nil, false, nil
+	}
+	if err != nil {
+		return uuid.Nil, false, mapErr(err)
+	}
+	return base.ID, true, nil
+}

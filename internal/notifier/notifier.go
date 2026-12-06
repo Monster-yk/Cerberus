@@ -16,6 +16,8 @@ import (
 	"github.com/Monster-yk/cerberus/internal/queue"
 	"github.com/Monster-yk/cerberus/internal/report"
 	"github.com/Monster-yk/cerberus/internal/retry"
+	"github.com/Monster-yk/cerberus/internal/sca/deps"
+	"github.com/Monster-yk/cerberus/internal/sca/sbom"
 	"github.com/Monster-yk/cerberus/internal/store"
 )
 
@@ -135,10 +137,16 @@ func (n *Notifier) completed(ctx context.Context, rep store.ScanReport) error {
 	for i, s := range stored {
 		items[i] = s.Item
 	}
+	var changes []report.DepChange
+	if pr > 0 {
+		if changes, err = n.depChanges(ctx, rep); err != nil {
+			n.Logger.Warn("dependency diff failed", "scan_id", scan.ID, "err", err)
+		}
+	}
 	r := report.Build(report.Input{
 		Repo: rep.RepoFullName, CommitSHA: scan.CommitSha, PRNumber: pr,
 		ScanStatus: scan.Status, ScanError: scan.Error, FailOn: rep.FailOn,
-		HaveDiff: haveDiff, Items: items,
+		HaveDiff: haveDiff, Items: items, DepChanges: changes,
 	})
 
 	done := n.now().UTC()
@@ -189,6 +197,37 @@ func (n *Notifier) classify(ctx context.Context, rep store.ScanReport, pr int) (
 		}
 	}
 	return true, n.Store.MarkChangedLines(ctx, ids)
+}
+
+// DepStore is optionally implemented by the Store to enable dependency diffs.
+type DepStore interface {
+	BaselineScanID(ctx context.Context, scanID, repoID uuid.UUID) (uuid.UUID, bool, error)
+	ListScanPackages(ctx context.Context, scanID uuid.UUID) ([]deps.Package, error)
+}
+
+// depChanges diffs this scan's dependencies against the default branch.
+func (n *Notifier) depChanges(ctx context.Context, rep store.ScanReport) ([]report.DepChange, error) {
+	ds, ok := n.Store.(DepStore)
+	if !ok {
+		return nil, nil
+	}
+	head, err := ds.ListScanPackages(ctx, rep.Scan.ID)
+	if err != nil || len(head) == 0 {
+		return nil, err
+	}
+	baseID, ok, err := ds.BaselineScanID(ctx, rep.Scan.ID, rep.Scan.RepositoryID)
+	if err != nil || !ok {
+		return nil, err
+	}
+	base, err := ds.ListScanPackages(ctx, baseID)
+	if err != nil {
+		return nil, err
+	}
+	var out []report.DepChange
+	for _, c := range sbom.Diff(base, head) {
+		out = append(out, report.DepChange{Ecosystem: c.Ecosystem, Name: c.Name, From: c.From, To: c.To, Kind: c.Kind(c.Ecosystem), Direct: c.Direct})
+	}
+	return out, nil
 }
 
 // PGFindings reads findings straight from Postgres.

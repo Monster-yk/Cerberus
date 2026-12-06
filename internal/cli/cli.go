@@ -60,9 +60,9 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 // scanners maps `cerberus scan <name>` to its implementation. Other phases
 // register more (deps, sast, iac).
-var scanners = map[string]func(context.Context, []string, io.Writer, io.Writer) int{
-	"secrets": scanSecrets,
-}
+var scanners = map[string]func(context.Context, []string, io.Writer, io.Writer) int{}
+
+func init() { Register("secrets", scanSecrets) }
 
 // Register adds a `cerberus scan <name>` subcommand.
 func Register(name string, fn func(context.Context, []string, io.Writer, io.Writer) int) {
@@ -74,6 +74,7 @@ func usage(w io.Writer) {
 
 Usage:
   cerberus scan secrets [flags] [path]
+  cerberus scan deps [flags] [path]      (online via api.osv.dev, or --db for the offline mirror)
   cerberus scan <scanner> --help
   cerberus version
 

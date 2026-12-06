@@ -1,0 +1,26 @@
+[[package]]
+name = "requests"
+version = "2.25.1"
+description = "Python HTTP for Humans."
+category = "main"
+optional = false
+
+[package.dependencies]
+urllib3 = ">=1.21.1,<1.27"
+certifi = ">=2017.4.17"
+
+[[package]]
+name = "urllib3"
+version = "1.26.4"
+category = "main"
+optional = false
+
+[[package]]
+name = "certifi"
+version = "2020.12.5"
+category = "main"
+
+[[package]]
+name = "pytest"
+version = "6.2.2"
+category = "dev"

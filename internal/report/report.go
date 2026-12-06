@@ -38,6 +38,16 @@ type Input struct {
 	HaveDiff   bool   // changed-line info was available
 	Items      []Item
 	DashURL    string // optional link to the scan in the dashboard
+	// DepChanges lists dependencies added/removed/changed versus the
+	// default branch (empty when no dependency scan ran or nothing changed).
+	DepChanges []DepChange
+}
+
+// DepChange is one dependency difference between the base and this scan.
+type DepChange struct {
+	Ecosystem, Name, From, To string
+	Kind                      string // added, removed, upgraded, downgraded
+	Direct                    bool
 }
 
 // Report is the rendered result.
@@ -171,11 +181,48 @@ func summary(in Input, r Report, introduced, existing []Item, blocking int) stri
 		table(&b, existing)
 		b.WriteString("</details>\n\n")
 	}
+	depChanges(&b, in.DepChanges)
 	if in.DashURL != "" {
 		fmt.Fprintf(&b, "[View the full report](%s)\n\n", in.DashURL)
 	}
 	fmt.Fprintf(&b, "<sub>Commit `%s`</sub>\n", short(in.CommitSHA))
 	return b.String()
+}
+
+var depIcon = map[string]string{"added": "➕", "removed": "➖", "upgraded": "⬆️", "downgraded": "⬇️"}
+
+// depChanges renders the dependency diff, direct dependencies first.
+func depChanges(b *strings.Builder, cs []DepChange) {
+	if len(cs) == 0 {
+		return
+	}
+	added := 0
+	for _, c := range cs {
+		if c.Kind == "added" {
+			added++
+		}
+	}
+	fmt.Fprintf(b, "<details><summary>📦 %d dependency change%s (%d new)</summary>\n\n", len(cs), plural(len(cs)), added)
+	b.WriteString("| | Package | From | To |\n|---|---|---|---|\n")
+	for i, c := range cs {
+		if i == maxRows {
+			fmt.Fprintf(b, "\n…and %d more.\n", len(cs)-maxRows)
+			break
+		}
+		name := escape(c.Name)
+		if c.Direct {
+			name = "**" + name + "**"
+		}
+		fmt.Fprintf(b, "| %s %s | %s (%s) | %s | %s |\n", depIcon[c.Kind], c.Kind, name, escape(c.Ecosystem), escape(dash(c.From)), escape(dash(c.To)))
+	}
+	b.WriteString("\n**Bold** = direct dependency.\n\n</details>\n\n")
+}
+
+func dash(s string) string {
+	if s == "" {
+		return "—"
+	}
+	return s
 }
 
 // fixes lists remediation advice once per rule.

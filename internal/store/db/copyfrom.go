@@ -55,3 +55,42 @@ func (r iteratorForInsertFindings) Err() error {
 func (q *Queries) InsertFindings(ctx context.Context, arg []InsertFindingsParams) (int64, error) {
 	return q.db.CopyFrom(ctx, []string{"findings"}, []string{"org_id", "scan_id", "repository_id", "job_id", "scanner", "rule_id", "severity", "title", "file_path", "line", "end_line", "snippet", "message", "remediation", "cwe", "fingerprint"}, &iteratorForInsertFindings{rows: arg})
 }
+
+// iteratorForInsertScanPackages implements pgx.CopyFromSource.
+type iteratorForInsertScanPackages struct {
+	rows                 []InsertScanPackagesParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForInsertScanPackages) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForInsertScanPackages) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].ScanID,
+		r.rows[0].Ecosystem,
+		r.rows[0].Name,
+		r.rows[0].Version,
+		r.rows[0].Direct,
+		r.rows[0].Dev,
+		r.rows[0].License,
+		r.rows[0].Source,
+	}, nil
+}
+
+func (r iteratorForInsertScanPackages) Err() error {
+	return nil
+}
+
+func (q *Queries) InsertScanPackages(ctx context.Context, arg []InsertScanPackagesParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"scan_packages"}, []string{"scan_id", "ecosystem", "name", "version", "direct", "dev", "license", "source"}, &iteratorForInsertScanPackages{rows: arg})
+}

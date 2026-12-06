@@ -36,3 +36,11 @@
 - Learned: profile before optimising. The guess was "regex is slow"; the profile said "map lookups in the keyword automaton". A dense transition table gave 10×.
 - Learned: never commit fake secrets as literals. Generating them at test time keeps push protection and other scanners quiet.
 - Backlog: more provider rules (Azure, GCP service-account JSON, Twilio); per-rule allowlist regexes; scanning PR commits in the worker via the compare API.
+
+## 2026-12-06 — Phase 5 checkpoint
+
+- Built: SCA end to end (steps 251-295): 8 lockfile formats, version comparators, OSV matching, a Postgres mirror with EPSS/KEV, CVSS scoring, fix suggestions, licences, typosquats, VEX, CycloneDX SBOMs in MinIO, a PR dependency diff, and the CLI.
+- Learned: "fixed in X" is not "X is safe". The fix search has to iterate.
+- Learned: a fuzz test on the smallest parser (requirements.txt) found the first crash, in under a second.
+- Load: 5,000 packages scan in 0.28 s (47 MB allocated). 50,000 take 2.8 s (480 MB allocated, mostly JSON decoding).
+- Pending: the osv-scanner comparison (needs the OSV API), and a demo GIF.

@@ -8,7 +8,31 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type AffectedPackage struct {
+	ID        int64
+	VulnID    string
+	Ecosystem string
+	Name      string
+	Versions  []string
+}
+
+type AffectedRange struct {
+	AffectedID   int64
+	RangeType    string
+	Introduced   string
+	Fixed        string
+	LastAffected string
+}
+
+type EpssScore struct {
+	Cve        string
+	Score      float32
+	Percentile float32
+	ScoredOn   pgtype.Date
+}
 
 type Finding struct {
 	ID            uuid.UUID
@@ -43,6 +67,16 @@ type Installation struct {
 	Suspended    bool
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+}
+
+type KevEntry struct {
+	Cve        string
+	Vendor     string
+	Product    string
+	Name       string
+	DateAdded  pgtype.Date
+	DueDate    pgtype.Date
+	Ransomware bool
 }
 
 type Membership struct {
@@ -105,6 +139,16 @@ type Scan struct {
 	Error          string
 }
 
+type ScanArtifact struct {
+	ID        uuid.UUID
+	ScanID    uuid.UUID
+	Kind      string
+	ObjectKey string
+	Sha256    string
+	SizeBytes int64
+	CreatedAt time.Time
+}
+
 type ScanJob struct {
 	ID         uuid.UUID
 	OrgID      uuid.UUID
@@ -119,12 +163,56 @@ type ScanJob struct {
 	UpdatedAt  time.Time
 }
 
+type ScanPackage struct {
+	ScanID    uuid.UUID
+	Ecosystem string
+	Name      string
+	Version   string
+	Direct    bool
+	Dev       bool
+	License   string
+	Source    string
+}
+
 type User struct {
 	ID        uuid.UUID
 	Email     string
 	Name      string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+type VexStatement struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	RepositoryID  *uuid.UUID
+	VulnID        string
+	Package       string
+	Status        string
+	Justification string
+	Note          string
+	ExpiresAt     *time.Time
+	CreatedAt     time.Time
+}
+
+type VulndbSync struct {
+	Source       string
+	Etag         string
+	LastModified *time.Time
+	Imported     int32
+	SyncedAt     time.Time
+}
+
+type Vulnerability struct {
+	ID         string
+	Modified   time.Time
+	Published  *time.Time
+	Withdrawn  *time.Time
+	Aliases    []string
+	Summary    string
+	CvssVector string
+	CvssScore  pgtype.Numeric
+	Raw        []byte
 }
 
 type WebhookDelivery struct {

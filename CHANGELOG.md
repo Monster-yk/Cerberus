@@ -6,6 +6,43 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-06
+
+Phase 5 checkpoint: dependency scanning and SBOMs.
+
+### Added
+- `deps` scanner (SCA) with lockfile parsers for go.mod, package-lock.json
+  (v1–v3), pnpm-lock.yaml (v5/v6/v9), yarn.lock (classic and Berry),
+  requirements.txt, poetry.lock, pom.xml (direct, with property resolution)
+  and Cargo.lock, behind a pluggable `lockfile.Parser` registry.
+- Ecosystem-aware version comparison (SemVer, PEP 440, Maven) and OSV range
+  evaluation (`introduced`, `fixed`, `last_affected`, `limit`, explicit
+  versions).
+- Package URLs (purl), a dependency graph with "introduced via" paths, and
+  iterative smallest-safe-version fix suggestions.
+- OSV API client (querybatch with paging, caching and retries) and an
+  offline Postgres mirror (`vulnerabilities`, `affected_packages`,
+  `affected_ranges`), kept fresh by the new `cmd/vulndb` service from OSV
+  dumps, FIRST EPSS and CISA KEV.
+- A CVSS v3.x base-score calculator; enrichment with EPSS and KEV (KEV
+  raises severity to at least high).
+- CycloneDX 1.5 SBOMs uploaded to MinIO (`scan_artifacts`), per-scan
+  dependency snapshots, and a dependency diff in PR comments.
+- A licence policy (deny strong copyleft by default, SPDX expressions with
+  OR), typosquat detection (edit distance 1 from popular npm/PyPI names), and
+  OSV `MAL-` advisories reported as critical.
+- VEX-style suppressions in `.cerberus.yml` (`deps.ignore`) and the
+  `vex_statements` table. Suppressed findings are reported but never fail a
+  check.
+- `cerberus scan deps` (online or `--db` offline, `--sbom`, SARIF), and the
+  CI dogfood job scans Cerberus' own dependencies.
+- Docs: `lockfiles.md`, `sca-accuracy.md`, an auto-update design note, a
+  reachability preview, and a blog draft.
+
+### Changed
+- The default `SCANNERS` is now `secrets,deps`. Scanner input carries the
+  scan, org and repository IDs.
+
 ## [0.3.0] - 2026-12-06
 
 Phase 4 checkpoint: the first real scanner.

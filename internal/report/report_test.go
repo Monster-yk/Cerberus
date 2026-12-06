@@ -86,3 +86,13 @@ func TestSummaryShowsRemediationOncePerRule(t *testing.T) {
 		t.Fatalf("summary:\n%s", r.Summary)
 	}
 }
+
+func TestSummaryListsDependencyChanges(t *testing.T) {
+	r := Build(Input{PRNumber: 1, FailOn: "high", DepChanges: []DepChange{
+		{Ecosystem: "npm", Name: "axios", To: "1.6.0", Kind: "added", Direct: true},
+		{Ecosystem: "npm", Name: "qs", From: "6.7.0", To: "6.11.0", Kind: "upgraded"},
+	}})
+	if !strings.Contains(r.Summary, "2 dependency changes (1 new)") || !strings.Contains(r.Summary, "**axios**") || !strings.Contains(r.Summary, "| ⬆️ upgraded | qs (npm) | 6.7.0 | 6.11.0 |") {
+		t.Fatalf("summary:\n%s", r.Summary)
+	}
+}

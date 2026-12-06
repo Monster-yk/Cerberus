@@ -130,7 +130,10 @@ func (w *Worker) run(ctx context.Context, job queue.ScanJob, log *slog.Logger) (
 	if err := w.Fetcher.Fetch(ctx, job, ws); err != nil {
 		return nil, classify(ctx, cancelled, fmt.Errorf("fetch: %w", err))
 	}
-	fs, err := sc.Scan(ctx, scanner.Input{Dir: ws.Src, Repo: job.Repo, Commit: job.CommitSHA})
+	fs, err := sc.Scan(ctx, scanner.Input{
+		Dir: ws.Src, Repo: job.Repo, Commit: job.CommitSHA,
+		ScanID: job.ScanID, OrgID: job.OrgID, RepositoryID: job.RepositoryID,
+	})
 	if err != nil {
 		return nil, classify(ctx, cancelled, fmt.Errorf("scan: %w", err))
 	}

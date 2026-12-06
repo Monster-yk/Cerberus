@@ -8,6 +8,8 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/google/uuid"
+
 	"github.com/Monster-yk/cerberus/internal/finding"
 )
 
@@ -16,6 +18,11 @@ type Input struct {
 	Dir    string // extracted repository root; treat its contents as hostile
 	Repo   string // owner/name
 	Commit string
+	// Set by the worker; zero in the CLI. Scanners that persist side data
+	// (dependency snapshots, SBOMs) key it by ScanID.
+	ScanID       uuid.UUID
+	OrgID        uuid.UUID
+	RepositoryID uuid.UUID
 }
 
 // Scanner finds issues in a checkout. Implementations must respect ctx

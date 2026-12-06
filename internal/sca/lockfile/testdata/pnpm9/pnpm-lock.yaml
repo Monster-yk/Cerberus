@@ -1,0 +1,26 @@
+lockfileVersion: '9.0'
+
+importers:
+  .:
+    dependencies:
+      react-dom:
+        specifier: ^18.2.0
+        version: 18.2.0(react@18.2.0)
+
+packages:
+  loose-envify@1.4.0:
+    resolution: {integrity: sha512-a}
+  react@18.2.0:
+    resolution: {integrity: sha512-b}
+  react-dom@18.2.0:
+    resolution: {integrity: sha512-c}
+
+snapshots:
+  loose-envify@1.4.0: {}
+  react@18.2.0:
+    dependencies:
+      loose-envify: 1.4.0
+  react-dom@18.2.0(react@18.2.0):
+    dependencies:
+      loose-envify: 1.4.0
+      react: 18.2.0

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -99,5 +101,53 @@ func TestVersionAndUsage(t *testing.T) {
 	}
 	if code, _, _ := run(t, "scan", "nope"); code != ExitError {
 		t.Fatal("unknown scanner")
+	}
+}
+
+func TestScanDepsAgainstFakeOSV(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/querybatch":
+			var req struct {
+				Queries []struct {
+					Package struct{ Name string } `json:"package"`
+					Version string                `json:"version"`
+				} `json:"queries"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			var res []string
+			for _, q := range req.Queries {
+				if q.Package.Name == "lodash" && q.Version == "4.17.20" {
+					res = append(res, `{"vulns":[{"id":"GHSA-test"}]}`)
+				} else {
+					res = append(res, `{}`)
+				}
+			}
+			_, _ = w.Write([]byte(`{"results":[` + strings.Join(res, ",") + `]}`))
+		case "/v1/vulns/GHSA-test":
+			_, _ = w.Write([]byte(`{"id":"GHSA-test","modified":"2024-01-01T00:00:00Z","summary":"Prototype pollution","database_specific":{"severity":"HIGH"},
+"affected":[{"package":{"ecosystem":"npm","name":"lodash"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"4.17.21"}]}]}]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	lock := `{"lockfileVersion":3,"packages":{"":{"dependencies":{"lodash":"4.17.20"}},"node_modules/lodash":{"version":"4.17.20","license":"MIT"}}}`
+	if err := os.WriteFile(filepath.Join(dir, "package-lock.json"), []byte(lock), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sbomPath := filepath.Join(t.TempDir(), "bom.json")
+	code, out, errs := run(t, "scan", "deps", "--osv-api", srv.URL, "--sbom", sbomPath, "--fail-on", "high", dir)
+	if code != ExitFindings || !strings.Contains(out, "GHSA-test") || !strings.Contains(out, "package-lock.json:1") {
+		t.Fatalf("code=%d out=%s err=%s", code, out, errs)
+	}
+	b, err := os.ReadFile(sbomPath)
+	if err != nil || !strings.Contains(string(b), `"bomFormat": "CycloneDX"`) {
+		t.Fatal("sbom not written")
+	}
+	code, out, _ = run(t, "scan", "deps", "--osv-api", srv.URL, "--format", "sarif", "--fail-on", "critical", dir)
+	if code != ExitOK || !strings.Contains(out, `"ruleId": "GHSA-test"`) {
+		t.Fatalf("sarif: %d", code)
 	}
 }

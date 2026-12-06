@@ -60,7 +60,7 @@ services:
       retries: 10
     restart: unless-stopped
 
-  # Object storage for reports and SBOMs (used from Phase 5).
+  # Object storage for SBOMs and reports.
   minio:
     image: minio/minio:latest
     command: ["server", "/data", "--console-address", ":9001"]
@@ -98,7 +98,7 @@ services:
     build: { <<: *build, args: { SERVICE: scheduler } }
     environment:
       <<: *env
-      SCANNERS: ${SCANNERS:-secrets}
+      SCANNERS: ${SCANNERS:-secrets,deps}
 
   worker:
     <<: *service
@@ -106,10 +106,23 @@ services:
     environment:
       <<: *env
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+      VULN_SOURCE: ${VULN_SOURCE:-mirror}
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: cerberus
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-dev-minio-password}
     secrets: [github-app.pem]
     # Container-isolated scanners also need the Docker socket; mount it only
     # on a dedicated host (see docs/sandbox.md):
     # volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+
+  # Keeps the offline vulnerability mirror (OSV, EPSS, CISA KEV) up to date.
+  vulndb:
+    <<: *service
+    build: { <<: *build, args: { SERVICE: vulndb } }
+    tmpfs: ["/tmp:size=2g"] # OSV dumps are downloaded to a temp file before import
+    environment:
+      <<: *env
+      VULNDB_SYNC_INTERVAL: ${VULNDB_SYNC_INTERVAL:-6h}
 
   notifier:
     <<: *service

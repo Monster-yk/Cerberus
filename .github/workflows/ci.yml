@@ -82,13 +82,18 @@ jobs:
           cache: true
       - name: Scan this repository for secrets
         run: go run ./cmd/cerberus scan secrets --format sarif --output cerberus.sarif --fail-on medium .
+      - name: Scan this repository's dependencies (OSV)
+        run: go run ./cmd/cerberus scan deps --format sarif --output cerberus-deps.sarif --sbom cerberus.cdx.json --fail-on high .
       - name: Fuzz the secrets scanner briefly
         run: go test ./internal/scanner/secrets -run XXX -fuzz FuzzScanLine -fuzztime 30s
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cerberus-sarif
-          path: cerberus.sarif
+          name: cerberus-reports
+          path: |
+            cerberus.sarif
+            cerberus-deps.sarif
+            cerberus.cdx.json
 
   security:
     runs-on: ubuntu-latest
@@ -140,7 +145,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [api, migrate, ingest, scheduler, worker, notifier]
+        service: [api, migrate, ingest, scheduler, worker, notifier, vulndb]
     steps:
       - uses: actions/checkout@v4
       - name: Build ${{ matrix.service }} image
