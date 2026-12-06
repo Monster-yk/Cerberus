@@ -5,3 +5,5 @@ pre-commit:
       run: test -z "$(gofmt -l .)"
     lint:
       run: golangci-lint run
+    secrets:
+      run: go run ./cmd/cerberus scan secrets --staged --fail-on low

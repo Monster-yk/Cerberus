@@ -15,6 +15,7 @@ import (
 	"github.com/Monster-yk/cerberus/internal/queue"
 	"github.com/Monster-yk/cerberus/internal/scanner"
 	"github.com/Monster-yk/cerberus/internal/scanner/fake"
+	"github.com/Monster-yk/cerberus/internal/scanner/secrets"
 	"github.com/Monster-yk/cerberus/internal/store"
 	"github.com/Monster-yk/cerberus/internal/worker"
 )
@@ -27,7 +28,7 @@ func main() {
 
 // Registry lists every scanner this worker can run.
 func registry() *scanner.Registry {
-	return scanner.NewRegistry(fake.Scanner{})
+	return scanner.NewRegistry(fake.Scanner{}, secrets.New(nil))
 }
 
 func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {

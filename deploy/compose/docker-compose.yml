@@ -98,7 +98,7 @@ services:
     build: { <<: *build, args: { SERVICE: scheduler } }
     environment:
       <<: *env
-      SCANNERS: ${SCANNERS:-fake}
+      SCANNERS: ${SCANNERS:-secrets}
 
   worker:
     <<: *service

@@ -1,0 +1,4 @@
+# Cerberus configuration for this repository.
+secrets:
+  ignore_paths:
+    - internal/scanner/secrets/testdata/

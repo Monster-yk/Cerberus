@@ -77,3 +77,12 @@ func TestSummaryCapsRows(t *testing.T) {
 		t.Fatalf("len=%d", len(r.Summary))
 	}
 }
+
+func TestSummaryShowsRemediationOncePerRule(t *testing.T) {
+	a, b := item("high", "a.go", 1, true, true), item("high", "b.go", 2, true, true)
+	a.Remediation, b.Remediation = "Rotate the key.", "Rotate the key."
+	r := Build(Input{PRNumber: 1, HaveDiff: true, FailOn: "high", Items: []Item{a, b}})
+	if !strings.Contains(r.Summary, "How to fix") || strings.Count(r.Summary, "Rotate the key.") != 1 {
+		t.Fatalf("summary:\n%s", r.Summary)
+	}
+}

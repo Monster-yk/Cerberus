@@ -72,6 +72,24 @@ jobs:
         with:
           version: latest
 
+  dogfood:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Scan this repository for secrets
+        run: go run ./cmd/cerberus scan secrets --format sarif --output cerberus.sarif --fail-on medium .
+      - name: Fuzz the secrets scanner briefly
+        run: go test ./internal/scanner/secrets -run XXX -fuzz FuzzScanLine -fuzztime 30s
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cerberus-sarif
+          path: cerberus.sarif
+
   security:
     runs-on: ubuntu-latest
     steps:

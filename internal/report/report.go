@@ -164,6 +164,7 @@ func summary(in Input, r Report, introduced, existing []Item, blocking int) stri
 	if len(introduced) > 0 {
 		b.WriteString("### Introduced by this change\n\n")
 		table(&b, introduced)
+		fixes(&b, introduced)
 	}
 	if len(existing) > 0 {
 		fmt.Fprintf(&b, "<details><summary>%d pre-existing finding%s (not introduced here)</summary>\n\n", len(existing), plural(len(existing)))
@@ -175,6 +176,25 @@ func summary(in Input, r Report, introduced, existing []Item, blocking int) stri
 	}
 	fmt.Fprintf(&b, "<sub>Commit `%s`</sub>\n", short(in.CommitSHA))
 	return b.String()
+}
+
+// fixes lists remediation advice once per rule.
+func fixes(b *strings.Builder, items []Item) {
+	seen := map[string]bool{}
+	var lines []string
+	for _, it := range items {
+		if it.Remediation == "" || seen[it.RuleID] {
+			continue
+		}
+		seen[it.RuleID] = true
+		lines = append(lines, fmt.Sprintf("- **`%s`**: %s", escape(it.RuleID), escape(it.Remediation)))
+	}
+	if len(lines) == 0 {
+		return
+	}
+	b.WriteString("#### How to fix\n\n")
+	b.WriteString(strings.Join(lines, "\n"))
+	b.WriteString("\n\n")
 }
 
 func table(b *strings.Builder, items []Item) {

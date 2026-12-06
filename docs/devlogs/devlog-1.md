@@ -29,3 +29,10 @@
   - run the Docker escape tests and the E2E test locally (they need Docker or Postgres);
   - do the live demo on a real test repository (step 214) and save a screenshot;
   - switch the outbox relay from polling to `LISTEN/NOTIFY`.
+
+## 2026-12-06 — Phase 4 checkpoint
+
+- Built: the secrets scanner (steps 216-250): rules, prefilter, entropy, redaction, suppression, history scanning, the CLI with SARIF, benchmarks and real-repo runs.
+- Learned: profile before optimising. The guess was "regex is slow"; the profile said "map lookups in the keyword automaton". A dense transition table gave 10×.
+- Learned: never commit fake secrets as literals. Generating them at test time keeps push protection and other scanners quiet.
+- Backlog: more provider rules (Azure, GCP service-account JSON, Twilio); per-rule allowlist regexes; scanning PR commits in the worker via the compare API.

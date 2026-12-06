@@ -6,6 +6,32 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
+Phase 4 checkpoint: the first real scanner.
+
+### Added
+- `secrets` scanner with 16 embedded YAML rules (AWS, GitHub, GitLab, Slack,
+  Stripe, Google, npm, SendGrid, private keys, JWTs, database URLs and
+  generic assignments), an Aho-Corasick keyword prefilter, Shannon-entropy
+  gates, placeholder filtering, and path-based severity.
+- Redaction (first 4 + last 2 characters + SHA-256), fingerprints that do not
+  depend on line numbers, and `cerberus:ignore secrets` inline suppression.
+- `internal/fswalk`: a walker that understands `.gitignore`, skips binaries,
+  and caps file size.
+- `cerberus` CLI: `scan secrets` with table, JSON and SARIF 2.1.0 output,
+  `--staged` (pre-commit), `--since` (every commit in a range) and opt-in
+  `--validate` for GitHub tokens.
+- `.cerberus.yml` configuration for disabled rules and ignored or
+  low-severity paths.
+- PR comments include a "How to fix" section with each rule's remediation.
+- A labelled corpus with a precision/recall gate (≥ 95%), a fuzz test,
+  benchmarks, and `docs/benchmarks.md` with real-repository results.
+- CI dogfooding: Cerberus scans its own repository and uploads SARIF.
+
+### Changed
+- The default `SCANNERS` is now `secrets`.
+
 ## [0.2.0] - 2026-12-06
 
 Phase 3 checkpoint: a pull request flows through the pipeline and comes back
