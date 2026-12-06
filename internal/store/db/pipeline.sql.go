@@ -24,11 +24,12 @@ func (q *Queries) CancelScanJobs(ctx context.Context, scanID uuid.UUID) error {
 const claimScanJob = `-- name: ClaimScanJob :one
 UPDATE scan_jobs
 SET status = 'running', attempts = attempts + 1, started_at = now(), updated_at = now()
-WHERE id = $1 AND status = 'queued'
+WHERE id = $1 AND status IN ('queued', 'running')
 RETURNING id, org_id, scan_id, scanner, status, attempts, error, started_at, finished_at, created_at, updated_at
 `
 
-// Moves a queued job to running; returns no row if it was not queued.
+// Moves a job to running. A job already 'running' can be reclaimed: NATS only
+// redelivers it if the previous worker died without acking.
 func (q *Queries) ClaimScanJob(ctx context.Context, id uuid.UUID) (ScanJob, error) {
 	row := q.db.QueryRow(ctx, claimScanJob, id)
 	var i ScanJob

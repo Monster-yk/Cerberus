@@ -50,10 +50,11 @@ SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg('org_id')::uuid::text, 0)
 SELECT count(*) FROM scan_jobs WHERE org_id = $1 AND status = 'running';
 
 -- name: ClaimScanJob :one
--- Moves a queued job to running; returns no row if it was not queued.
+-- Moves a job to running. A job already 'running' can be reclaimed: NATS only
+-- redelivers it if the previous worker died without acking.
 UPDATE scan_jobs
 SET status = 'running', attempts = attempts + 1, started_at = now(), updated_at = now()
-WHERE id = $1 AND status = 'queued'
+WHERE id = $1 AND status IN ('queued', 'running')
 RETURNING *;
 
 -- name: RequeueScanJob :exec
