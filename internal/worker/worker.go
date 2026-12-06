@@ -15,6 +15,7 @@ import (
 	"github.com/Monster-yk/cerberus/internal/finding"
 	"github.com/Monster-yk/cerberus/internal/github"
 	"github.com/Monster-yk/cerberus/internal/queue"
+	"github.com/Monster-yk/cerberus/internal/repoconfig"
 	"github.com/Monster-yk/cerberus/internal/retry"
 	"github.com/Monster-yk/cerberus/internal/scanner"
 	"github.com/Monster-yk/cerberus/internal/store"
@@ -29,6 +30,11 @@ type Store interface {
 	IsScanCancelled(ctx context.Context, scanID uuid.UUID) (bool, error)
 }
 
+// Settings loads per-repository settings from the dashboard (optional).
+type Settings interface {
+	GetRepoSettings(ctx context.Context, orgID, repoID uuid.UUID) (store.RepoSettings, error)
+}
+
 // Fetcher puts the repository at a commit into dir.
 type Fetcher interface {
 	Fetch(ctx context.Context, job queue.ScanJob, ws *workspace.Workspace) error
@@ -39,6 +45,7 @@ type Worker struct {
 	Store       Store
 	Fetcher     Fetcher
 	Scanners    *scanner.Registry
+	Settings    Settings // nil = no dashboard settings, only .cerberus.yml
 	Logger      *slog.Logger
 	OrgJobLimit int
 	MaxDeliver  int           // must match the consumer's MaxDeliver
@@ -130,6 +137,11 @@ func (w *Worker) run(ctx context.Context, job queue.ScanJob, log *slog.Logger) (
 	if err := w.Fetcher.Fetch(ctx, job, ws); err != nil {
 		return nil, classify(ctx, cancelled, fmt.Errorf("fetch: %w", err))
 	}
+	eff, cfgErr := w.policy(ctx, job, ws.Src)
+	if eff.Scanners != nil && !eff.Scanners[job.Scanner] {
+		log.Info("scanner disabled for repository")
+		return nil, nil
+	}
 	fs, err := sc.Scan(ctx, scanner.Input{
 		Dir: ws.Src, Repo: job.Repo, Commit: job.CommitSHA,
 		ScanID: job.ScanID, OrgID: job.OrgID, RepositoryID: job.RepositoryID,
@@ -141,6 +153,10 @@ func (w *Worker) run(ctx context.Context, job queue.ScanJob, log *slog.Logger) (
 		return nil, err
 	}
 
+	fs = eff.Filter(fs)
+	if cfgErr != nil && job.Scanner == "secrets" { // report once per scan, from the always-on scanner
+		fs = append(fs, repoconfig.ConfigFinding(cfgErr))
+	}
 	for i := range fs {
 		fs[i] = finding.Normalise(fs[i])
 		if fs[i].Scanner == "" {
@@ -195,6 +211,26 @@ func (w *Worker) watchCancel(ctx context.Context, cancel context.CancelFunc, sca
 			return false
 		}
 	}
+}
+
+// policy merges dashboard settings with the repository's .cerberus.yml. An
+// invalid file is returned as an error to report, never fatal to the scan.
+func (w *Worker) policy(ctx context.Context, job queue.ScanJob, dir string) (repoconfig.Effective, error) {
+	var dbScanners, dbIgnore []string
+	var disabled map[string]bool
+	if w.Settings != nil && job.RepositoryID != uuid.Nil {
+		rs, err := w.Settings.GetRepoSettings(ctx, job.OrgID, job.RepositoryID)
+		if err != nil {
+			w.Logger.Warn("load repository settings", "err", err)
+		} else {
+			dbScanners, dbIgnore, disabled = rs.EnabledScanners, rs.IgnoredPaths, rs.DisabledRules
+		}
+	}
+	file, _, _, err := repoconfig.Load(dir)
+	if err != nil {
+		file = repoconfig.Config{}
+	}
+	return repoconfig.Merge(dbScanners, dbIgnore, disabled, file), err
 }
 
 // GitHubFetcher downloads a commit's tarball and extracts it safely.

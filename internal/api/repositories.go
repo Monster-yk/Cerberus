@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Monster-yk/cerberus/internal/auth"
 	"github.com/Monster-yk/cerberus/internal/httpx"
 	"github.com/Monster-yk/cerberus/internal/page"
 	"github.com/Monster-yk/cerberus/internal/repos"
@@ -83,17 +84,20 @@ type listResponse[T any] struct {
 }
 
 type repoHandlers struct {
-	svc   RepoService
-	orgID uuid.UUID
+	svc RepoService
 }
 
 func (h repoHandlers) create(w http.ResponseWriter, r *http.Request) {
+	if err := auth.Require(r.Context(), auth.RoleAdmin, "admin"); err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var in CreateRepoRequest
 	if fe := httpx.DecodeJSONWithValidation(w, r, &in); len(fe) > 0 {
 		httpx.BadRequest(w, r, "One or more fields failed validation", fe)
 		return
 	}
-	repo, err := h.svc.Create(r.Context(), h.orgID, repos.CreateInput{
+	repo, err := h.svc.Create(r.Context(), auth.OrgID(r.Context()), repos.CreateInput{
 		FullName: in.Name, URL: in.URL, DefaultBranch: in.DefaultBranch,
 	})
 	if err != nil {
@@ -110,7 +114,7 @@ func (h repoHandlers) list(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	p, err := h.svc.List(r.Context(), h.orgID, cursor, limit)
+	p, err := h.svc.List(r.Context(), auth.OrgID(r.Context()), cursor, limit)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -128,7 +132,7 @@ func (h repoHandlers) get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	repo, err := h.svc.Get(r.Context(), h.orgID, id)
+	repo, err := h.svc.Get(r.Context(), auth.OrgID(r.Context()), id)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -137,6 +141,10 @@ func (h repoHandlers) get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h repoHandlers) update(w http.ResponseWriter, r *http.Request) {
+	if err := auth.Require(r.Context(), auth.RoleAdmin, "admin"); err != nil {
+		writeError(w, r, err)
+		return
+	}
 	id, err := uuidParam(r, "id")
 	if err != nil {
 		writeError(w, r, err)
@@ -147,7 +155,7 @@ func (h repoHandlers) update(w http.ResponseWriter, r *http.Request) {
 		httpx.BadRequest(w, r, "One or more fields failed validation", fe)
 		return
 	}
-	repo, err := h.svc.SetFailOn(r.Context(), h.orgID, id, in.FailOn)
+	repo, err := h.svc.SetFailOn(r.Context(), auth.OrgID(r.Context()), id, in.FailOn)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -156,12 +164,16 @@ func (h repoHandlers) update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h repoHandlers) delete(w http.ResponseWriter, r *http.Request) {
+	if err := auth.Require(r.Context(), auth.RoleAdmin, "admin"); err != nil {
+		writeError(w, r, err)
+		return
+	}
 	id, err := uuidParam(r, "id")
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
-	if err := h.svc.Delete(r.Context(), h.orgID, id); err != nil {
+	if err := h.svc.Delete(r.Context(), auth.OrgID(r.Context()), id); err != nil {
 		writeError(w, r, err)
 		return
 	}

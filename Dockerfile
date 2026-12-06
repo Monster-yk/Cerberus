@@ -1,7 +1,16 @@
 # syntax=docker/dockerfile:1
 
-# ---- build stage: full Go toolchain, never shipped ----
 ARG GO_VERSION=1.27
+
+# ---- dashboard build: produces web/dist, embedded by the api binary ----
+FROM node:24-alpine AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY web/ ./
+RUN npm run build
+
+# ---- build stage: full Go toolchain, never shipped ----
 FROM golang:${GO_VERSION} AS build
 WORKDIR /src
 
@@ -10,6 +19,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
+COPY --from=web /web/dist ./web/dist
 
 # Which binary under cmd/ to build (api, ingest, worker, ...).
 ARG SERVICE=api

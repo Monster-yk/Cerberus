@@ -18,6 +18,10 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 			[]httpx.FieldError{{Field: invalid.Field, Message: invalid.Message}})
 	case errors.Is(err, apperr.ErrNotFound):
 		httpx.NotFound(w, r)
+	case errors.Is(err, apperr.ErrUnauthorized):
+		httpx.Unauthorized(w, r)
+	case errors.Is(err, apperr.ErrForbidden):
+		httpx.Forbidden(w, r, "Your role does not allow this action.")
 	case errors.Is(err, apperr.ErrConflict):
 		httpx.Conflict(w, r, "The request conflicts with an existing resource.")
 	default:

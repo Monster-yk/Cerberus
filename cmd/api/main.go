@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Monster-yk/cerberus/internal/api"
+	"github.com/Monster-yk/cerberus/internal/auth"
 	"github.com/Monster-yk/cerberus/internal/config"
 	findingsv1 "github.com/Monster-yk/cerberus/internal/gen/cerberus/findings/v1"
 	"github.com/Monster-yk/cerberus/internal/grpcx"
@@ -22,6 +23,7 @@ import (
 	"github.com/Monster-yk/cerberus/internal/repos"
 	"github.com/Monster-yk/cerberus/internal/scans"
 	"github.com/Monster-yk/cerberus/internal/store"
+	"github.com/Monster-yk/cerberus/web"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
@@ -79,15 +81,30 @@ func run() error {
 		go limiter.Run(ctx)
 	}
 
-	handler := api.NewRouter(api.Deps{
+	deps := api.Deps{
 		Logger:      logger,
 		ReadyChecks: []httpx.Check{{Name: "postgres", Fn: st.Ping}},
 		OrgID:       orgID,
 		Repos:       repoSvc,
 		Scans:       scanSvc,
+		Dashboard:   st,
+		Web:         web.Handler(),
 		CORSOrigins: cfg.CORSOrigins,
 		RateLimiter: limiter,
-	})
+	}
+	if cfg.AuthMode == "github" {
+		deps.Auth = &auth.Manager{Store: st, IdleTimeout: cfg.SessionIdle, MaxAge: cfg.SessionMaxAge, Insecure: cfg.SessionInsecure}
+		deps.OAuth = &auth.GitHubOAuth{
+			ClientID: cfg.GitHubClientID, ClientSecret: cfg.GitHubClientSecret,
+			RedirectURL: cfg.PublicURL + "/auth/github/callback", APIURL: cfg.GitHubAPIURL,
+			Users: st, Sessions: deps.Auth,
+		}
+		go pruneSessions(ctx, st, cfg.SessionIdle, logger)
+	} else {
+		logger.Warn("AUTH_MODE=none: every request acts as the default org with the owner role; do not expose this")
+	}
+	go refreshStats(ctx, st, logger)
+	handler := api.NewRouter(deps)
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
@@ -143,4 +160,38 @@ func run() error {
 		return err
 	}
 	return nil
+}
+
+func pruneSessions(ctx context.Context, st *store.Store, idle time.Duration, log *slog.Logger) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if n, err := st.PruneSessions(ctx, time.Now().Add(-idle)); err != nil {
+			log.Warn("prune sessions", "err", err)
+		} else if n > 0 {
+			log.Info("pruned sessions", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// refreshStats keeps the trend materialized view fresh. CONCURRENTLY lets
+// readers continue; several API replicas refreshing is harmless.
+func refreshStats(ctx context.Context, st *store.Store, log *slog.Logger) {
+	t := time.NewTicker(15 * time.Minute)
+	defer t.Stop()
+	for {
+		if err := st.RefreshStats(ctx); err != nil && ctx.Err() == nil {
+			log.Warn("refresh finding stats", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }

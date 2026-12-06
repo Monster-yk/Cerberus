@@ -64,11 +64,11 @@ SELECT cve, ransomware FROM kev_entries WHERE cve = ANY(sqlc.arg('cves')::text[]
 DELETE FROM scan_packages WHERE scan_id = $1;
 
 -- name: InsertScanPackages :copyfrom
-INSERT INTO scan_packages (scan_id, ecosystem, name, version, direct, dev, license, source)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+INSERT INTO scan_packages (scan_id, ecosystem, name, version, direct, dev, license, source, parents)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
 -- name: ListScanPackages :many
-SELECT ecosystem, name, version, direct, dev, license, source FROM scan_packages
+SELECT ecosystem, name, version, direct, dev, license, source, parents FROM scan_packages
 WHERE scan_id = $1 ORDER BY ecosystem, name, version;
 
 -- name: UpsertScanArtifact :one

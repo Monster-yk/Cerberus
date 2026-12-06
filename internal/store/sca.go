@@ -274,7 +274,7 @@ func (s *Store) SaveScanPackages(ctx context.Context, scanID uuid.UUID, pkgs []d
 			seen[p.Key()] = true
 			rows = append(rows, db.InsertScanPackagesParams{
 				ScanID: scanID, Ecosystem: p.Ecosystem, Name: p.Name, Version: p.Version,
-				Direct: p.Direct, Dev: p.Dev, License: p.License, Source: p.Source,
+				Direct: p.Direct, Dev: p.Dev, License: p.License, Source: p.Source, Parents: nonNil(p.Parents),
 			})
 		}
 		if len(rows) == 0 {
@@ -293,7 +293,7 @@ func (s *Store) ListScanPackages(ctx context.Context, scanID uuid.UUID) ([]deps.
 	}
 	out := make([]deps.Package, len(rows))
 	for i, r := range rows {
-		out[i] = deps.Package{Ecosystem: r.Ecosystem, Name: r.Name, Version: r.Version, Direct: r.Direct, Dev: r.Dev, License: r.License, Source: r.Source}
+		out[i] = deps.Package{Ecosystem: r.Ecosystem, Name: r.Name, Version: r.Version, Direct: r.Direct, Dev: r.Dev, License: r.License, Source: r.Source, Parents: r.Parents}
 		out[i].Fill()
 	}
 	return out, nil

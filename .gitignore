@@ -46,3 +46,11 @@ Thumbs.db
 # Local App keys
 deploy/compose/secrets/
 *.pem
+
+# Dashboard build output
+/web/node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
+/web/test-results/
+/web/playwright-report/
+/web/*.tsbuildinfo

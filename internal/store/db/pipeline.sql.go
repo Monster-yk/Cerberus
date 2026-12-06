@@ -174,7 +174,7 @@ func (q *Queries) FinishScanJob(ctx context.Context, arg FinishScanJobParams) er
 }
 
 const getRepositoryByID = `-- name: GetRepositoryByID :one
-SELECT id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on FROM repositories WHERE id = $1
+SELECT id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on, enabled_scanners, ignored_paths FROM repositories WHERE id = $1
 `
 
 func (q *Queries) GetRepositoryByID(ctx context.Context, id uuid.UUID) (Repository, error) {
@@ -192,6 +192,8 @@ func (q *Queries) GetRepositoryByID(ctx context.Context, id uuid.UUID) (Reposito
 		&i.InstallationID,
 		&i.Private,
 		&i.FailOn,
+		&i.EnabledScanners,
+		&i.IgnoredPaths,
 	)
 	return i, err
 }

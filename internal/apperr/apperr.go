@@ -12,6 +12,10 @@ var (
 	ErrNotFound = errors.New("not found")
 	// ErrConflict means the request clashes with existing state, such as a duplicate name.
 	ErrConflict = errors.New("conflict")
+	// ErrUnauthorized means the caller is not authenticated.
+	ErrUnauthorized = errors.New("unauthorized")
+	// ErrForbidden means the caller is authenticated but lacks the role or scope.
+	ErrForbidden = errors.New("forbidden")
 )
 
 // InvalidError reports a bad value in a named input field.

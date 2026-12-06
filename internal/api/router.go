@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/google/uuid"
 
+	"github.com/Monster-yk/cerberus/internal/auth"
 	"github.com/Monster-yk/cerberus/internal/httpx"
 )
 
@@ -17,8 +18,17 @@ type Deps struct {
 	Logger      *slog.Logger
 	ReadyChecks []httpx.Check
 
-	// OrgID is the tenant every request acts as until authentication lands (Phase 6).
+	// OrgID is the tenant every request acts as when Auth is nil (tests and
+	// single-tenant dev). With Auth set, the principal's org is used.
 	OrgID uuid.UUID
+	// Auth authenticates /v1 with sessions or API keys; nil uses OrgID.
+	Auth *auth.Manager
+	// OAuth serves /auth/github/*; nil disables browser login.
+	OAuth *auth.GitHubOAuth
+	// Dashboard backs the dashboard endpoints; nil leaves them unmounted.
+	Dashboard DashboardStore
+	// Web serves the dashboard SPA for every other GET; nil disables it.
+	Web   http.Handler
 	Repos RepoService
 	Scans ScanService
 
@@ -42,14 +52,18 @@ func NewRouter(d Deps) http.Handler {
 	r.Use(httpx.SecurityHeaders)
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   d.CORSOrigins,
-		AllowedMethods:   []string{http.MethodGet, http.MethodPost, http.MethodPatch, http.MethodDelete, http.MethodOptions},
-		AllowedHeaders:   []string{"Content-Type", "Authorization", "Idempotency-Key", "X-Request-ID"},
+		AllowedMethods:   []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
+		AllowedHeaders:   []string{"Content-Type", "Authorization", "Idempotency-Key", "X-Request-ID", "X-Requested-By"},
 		ExposedHeaders:   []string{"X-Request-ID", "Location", "Idempotent-Replayed", "Retry-After"},
 		AllowCredentials: true,
 		MaxAge:           300,
 	}))
 
-	r.NotFound(httpx.NotFound)
+	if d.Web != nil {
+		r.NotFound(d.Web.ServeHTTP)
+	} else {
+		r.NotFound(httpx.NotFound)
+	}
 	r.MethodNotAllowed(httpx.MethodNotAllowed)
 
 	// Health and docs live outside /v1: no auth, no rate limit.
@@ -58,13 +72,39 @@ func NewRouter(d Deps) http.Handler {
 	r.Get("/openapi.yaml", serveSpec)
 	r.Get("/docs", serveDocs)
 
+	if d.OAuth != nil && d.Auth != nil {
+		r.Route("/auth", func(r chi.Router) {
+			if d.RateLimiter != nil {
+				r.Use(d.RateLimiter.Middleware)
+			}
+			r.Get("/github/login", d.OAuth.Login)
+			r.Get("/github/callback", d.OAuth.Callback)
+			r.Post("/logout", func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("X-Requested-By") == "" {
+					httpx.Forbidden(w, r, "Missing X-Requested-By header.")
+					return
+				}
+				d.Auth.EndSession(w, r)
+				w.WriteHeader(http.StatusNoContent)
+			})
+		})
+	}
+
 	r.Route("/v1", func(r chi.Router) {
 		if d.RateLimiter != nil {
 			r.Use(d.RateLimiter.Middleware)
 		}
+		if d.Auth != nil {
+			r.Use(d.Auth.Middleware)
+		} else {
+			r.Use(auth.Static(d.OrgID))
+		}
+		if d.Dashboard != nil {
+			dash{st: d.Dashboard, sessions: d.Auth}.mount(r)
+		}
 
-		repo := repoHandlers{svc: d.Repos, orgID: d.OrgID}
-		scan := scanHandlers{svc: d.Scans, orgID: d.OrgID}
+		repo := repoHandlers{svc: d.Repos}
+		scan := scanHandlers{svc: d.Scans}
 
 		r.Get("/repositories", repo.list)
 		r.Post("/repositories", repo.create)

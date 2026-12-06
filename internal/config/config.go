@@ -54,6 +54,17 @@ type Config struct {
 	MinIOSecretKey   string
 	MinIOBucket      string
 	MinIOSecure      bool
+
+	// Dashboard and auth (Phase 6).
+	AuthMode           string // "github" (sessions + API keys) or "none" (single static org; dev only)
+	PublicURL          string // external base URL, used for the OAuth redirect
+	GitHubClientID     string
+	GitHubClientSecret string
+	SessionInsecure    bool          // allow cookies over plain http (localhost dev)
+	SessionIdle        time.Duration // idle timeout
+	SessionMaxAge      time.Duration // absolute lifetime
+	SMTPAddr           string        // host:port for email alerts; empty disables
+	SMTPFrom           string
 }
 
 // Load reads the environment, applies defaults, and reports every problem at
@@ -131,6 +142,34 @@ func Load() (Config, error) {
 	c.MinIOBucket = getenv("MINIO_BUCKET", "cerberus-artifacts")
 	if c.MinIOSecure, err = strconv.ParseBool(getenv("MINIO_SECURE", "false")); err != nil {
 		errs = append(errs, errors.New("MINIO_SECURE must be true or false"))
+	}
+
+	c.AuthMode = getenv("AUTH_MODE", "none")
+	c.PublicURL = strings.TrimRight(getenv("PUBLIC_URL", "http://localhost:8080"), "/")
+	c.GitHubClientID = os.Getenv("GITHUB_CLIENT_ID")
+	c.GitHubClientSecret = os.Getenv("GITHUB_CLIENT_SECRET")
+	c.SMTPAddr = os.Getenv("SMTP_ADDR")
+	c.SMTPFrom = getenv("SMTP_FROM", "cerberus@localhost")
+	if c.SessionInsecure, err = strconv.ParseBool(getenv("SESSION_INSECURE", "false")); err != nil {
+		errs = append(errs, errors.New("SESSION_INSECURE must be true or false"))
+	}
+	if c.SessionIdle, err = time.ParseDuration(getenv("SESSION_IDLE_TIMEOUT", "12h")); err != nil || c.SessionIdle < time.Minute {
+		errs = append(errs, errors.New("SESSION_IDLE_TIMEOUT must be a duration of at least 1m"))
+	}
+	if c.SessionMaxAge, err = time.ParseDuration(getenv("SESSION_MAX_AGE", "168h")); err != nil || c.SessionMaxAge < c.SessionIdle {
+		errs = append(errs, errors.New("SESSION_MAX_AGE must be a duration no shorter than SESSION_IDLE_TIMEOUT"))
+	}
+	switch c.AuthMode {
+	case "none":
+	case "github":
+		if c.GitHubClientID == "" || c.GitHubClientSecret == "" {
+			errs = append(errs, errors.New("AUTH_MODE=github requires GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET"))
+		}
+		if !strings.HasPrefix(c.PublicURL, "https://") && !c.SessionInsecure {
+			errs = append(errs, errors.New("PUBLIC_URL must be https:// unless SESSION_INSECURE=true"))
+		}
+	default:
+		errs = append(errs, errors.New("AUTH_MODE must be github or none"))
 	}
 
 	for _, o := range c.CORSOrigins {

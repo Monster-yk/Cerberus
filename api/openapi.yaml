@@ -1,19 +1,31 @@
 openapi: 3.1.0
 info:
   title: Cerberus API
-  version: 0.1.0
+  version: 0.3.0
   description: |
     REST API for Cerberus, a DevSecOps platform that scans pull requests for
     leaked secrets, vulnerable dependencies and insecure code.
 
     Errors use RFC 9457 problem details (`application/problem+json`).
-    Lists use cursor pagination: pass `next_cursor` back as `?cursor=`.
+    Lists use cursor pagination: pass `next_cursor` back as `?cursor=`;
+    the findings and scan-history lists use `limit`/`offset`.
+
+    Authentication: a session cookie from `/auth/github/login`, or
+    `Authorization: Bearer cerb_...` with an API key. Cookie-authenticated
+    requests that change state must send `X-Requested-By: cerberus`.
 servers:
   - url: http://localhost:8080
 tags:
   - name: health
   - name: repositories
   - name: scans
+  - name: auth
+  - name: findings
+  - name: dashboard
+  - name: admin
+security:
+  - session: []
+  - apiKey: []
 
 paths:
   /healthz:
@@ -200,6 +212,394 @@ paths:
               schema: { $ref: "#/components/schemas/Scan" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /auth/github/login:
+    get:
+      tags: [auth]
+      summary: Start GitHub login (redirects to GitHub)
+      security: []
+      responses:
+        "302": { description: Redirect to GitHub. }
+  /auth/github/callback:
+    get:
+      tags: [auth]
+      summary: GitHub OAuth callback; sets the session cookie
+      security: []
+      parameters:
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+      responses:
+        "302": { description: Logged in; redirect to the dashboard. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: End the session
+      responses:
+        "204": { description: Logged out. }
+  /v1/me:
+    get:
+      tags: [auth]
+      summary: The current user, active org and memberships
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/session/org:
+    post:
+      tags: [auth]
+      summary: Switch the session's active org
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [org_id]
+              properties:
+                org_id: { type: string, format: uuid }
+      responses:
+        "204": { description: Switched. }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/findings:
+    get:
+      tags: [findings]
+      summary: List findings (latest default-branch scan of each repository unless scan_id is given)
+      parameters:
+        - { name: scan_id, in: query, schema: { type: string, format: uuid } }
+        - { name: repository_id, in: query, schema: { type: string, format: uuid } }
+        - { name: severity, in: query, description: Comma-separated., schema: { type: string } }
+        - { name: status, in: query, description: Comma-separated., schema: { type: string } }
+        - { name: scanner, in: query, description: Comma-separated., schema: { type: string } }
+        - { name: q, in: query, description: Substring of title, rule or file., schema: { type: string } }
+        - name: sort
+          in: query
+          description: Prefix with `-` for descending.
+          schema: { type: string, enum: [severity, -severity, created_at, -created_at, file, -file, rule, -rule, status, -status, repository, -repository] }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FindingPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /v1/findings/bulk:
+    post:
+      tags: [findings]
+      summary: Set the status of many findings in one statement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TriageRequest"
+                - type: object
+                  required: [ids]
+                  properties:
+                    ids: { type: array, minItems: 1, maxItems: 1000, items: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Number of findings changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [updated]
+                properties:
+                  updated: { type: integer }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/findings/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [findings]
+      summary: Get a finding
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Finding" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [findings]
+      summary: Triage a finding (applies to the same issue in future scans)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TriageRequest" }
+      responses:
+        "200":
+          description: Updated finding.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Finding" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/findings/{id}/events:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [findings]
+      summary: Triage timeline
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/FindingEvent" } }
+  /v1/dashboard/overview:
+    get:
+      tags: [dashboard]
+      summary: KPI cards
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Overview" }
+  /v1/dashboard/trend:
+    get:
+      tags: [dashboard]
+      summary: Daily finding counts by severity
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 365, default: 30 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/TrendPoint" } }
+  /v1/dashboard/repositories:
+    get:
+      tags: [dashboard]
+      summary: Repositories with last scan and open finding counts
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/RepoSummary" } }
+  /v1/scan-history:
+    get:
+      tags: [scans]
+      summary: Scans across the org, newest first
+      parameters:
+        - { name: repository_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [queued, running, succeeded, failed, cancelled] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/ScanRow" } }
+  /v1/scans/{id}/stream:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [scans]
+      summary: "Live scan progress as Server-Sent Events (event name: scan)"
+      responses:
+        "200":
+          description: An event stream of ScanProgress JSON payloads; ends when the scan finishes.
+          content:
+            text/event-stream:
+              schema: { $ref: "#/components/schemas/ScanProgress" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/scans/{id}/packages:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [scans]
+      summary: Dependency graph captured by the scan
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Package" } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/rules:
+    get:
+      tags: [admin]
+      summary: Built-in rules
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Rule" } }
+  /v1/repositories/{id}/settings:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [admin]
+      summary: Repository scan settings
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RepoSettings" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [admin]
+      summary: Update repository scan settings (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RepoSettingsInput" }
+      responses:
+        "204": { description: Saved. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/repositories/{id}/rules/{rule}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+      - { name: rule, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9._:/-]{1,200}$" } }
+    put:
+      tags: [admin]
+      summary: Enable or disable a rule for a repository (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "204": { description: Saved. }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/audit:
+    get:
+      tags: [admin]
+      summary: Audit log (admin)
+      parameters:
+        - { name: action, in: query, schema: { type: string } }
+        - { name: before, in: query, description: Return entries with a smaller ID (keyset pagination)., schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/api-keys:
+    get:
+      tags: [admin]
+      summary: List API keys (admin)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/APIKey" } }
+    post:
+      tags: [admin]
+      summary: Create an API key; the secret is returned only in this response
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                scopes: { type: array, items: { type: string, enum: [read, write, admin] } }
+                expires_in_days: { type: integer, minimum: 0, maximum: 365, description: 0 = never. }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/APIKey"
+                  - type: object
+                    required: [key]
+                    properties:
+                      key: { type: string, description: The secret. Shown once. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/api-keys/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    delete:
+      tags: [admin]
+      summary: Revoke an API key
+      responses:
+        "204": { description: Revoked. }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/settings/notifications:
+    get:
+      tags: [admin]
+      summary: Alert settings (the Slack webhook is write-only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationSettings" }
+    put:
+      tags: [admin]
+      summary: "Update alert settings; omit slack_webhook to keep the stored one, send an empty string to remove it"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationSettings" }
+      responses:
+        "204": { description: Saved. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
 components:
   parameters:
     ID:
@@ -217,7 +617,27 @@ components:
       description: Opaque value from a previous response's `next_cursor`.
       schema: { type: string }
 
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-cerberus_session
+    apiKey:
+      type: http
+      scheme: bearer
+      description: An API key starting with `cerb_`.
+
   responses:
+    Unauthorized:
+      description: Not authenticated.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Forbidden:
+      description: Authenticated but not allowed (role, scope or missing CSRF header).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
     BadRequest:
       description: Invalid input.
       content:
@@ -329,3 +749,220 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Scan" }
         next_cursor: { type: string }
+
+    Severity: { type: string, enum: [critical, high, medium, low, info] }
+    TriageStatus: { type: string, enum: [open, acknowledged, false_positive, wont_fix, fixed] }
+
+    Me:
+      type: object
+      required: [id, org_id, role, orgs, api_key]
+      properties:
+        id: { type: [string, "null"], format: uuid }
+        login: { type: string }
+        name: { type: string }
+        avatar_url: { type: string }
+        org_id: { type: string, format: uuid }
+        role: { type: string, enum: [viewer, member, admin, owner] }
+        api_key: { type: boolean }
+        orgs:
+          type: array
+          items:
+            type: object
+            required: [id, slug, name, role]
+            properties:
+              id: { type: string, format: uuid }
+              slug: { type: string }
+              name: { type: string }
+              role: { type: string }
+
+    Finding:
+      type: object
+      required: [id, scan_id, repository_id, repository, scanner, rule_id, severity, title, file, line, end_line,
+                 snippet, message, remediation, cwe, fingerprint, status, is_new, on_changed_line, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        scan_id: { type: string, format: uuid }
+        repository_id: { type: string, format: uuid }
+        repository: { type: string }
+        scanner: { type: string }
+        rule_id: { type: string }
+        severity: { $ref: "#/components/schemas/Severity" }
+        title: { type: string }
+        file: { type: string }
+        line: { type: integer }
+        end_line: { type: integer }
+        snippet: { type: string, description: Redacted for secrets. Untrusted text. }
+        message: { type: string }
+        remediation: { type: string }
+        cwe: { type: string }
+        fingerprint: { type: string }
+        status: { $ref: "#/components/schemas/TriageStatus" }
+        is_new: { type: boolean }
+        on_changed_line: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    FindingPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Finding" } }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+
+    TriageRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: "#/components/schemas/TriageStatus" }
+        comment: { type: string, maxLength: 2000 }
+
+    FindingEvent:
+      type: object
+      required: [actor, from, to, comment, created_at]
+      properties:
+        actor: { type: string }
+        from: { type: string }
+        to: { type: string }
+        comment: { type: string }
+        created_at: { type: string, format: date-time }
+
+    Overview:
+      type: object
+      required: [open_critical, open_high, new_this_week, mean_time_to_fix_hours, repos_covered, repos_total]
+      properties:
+        open_critical: { type: integer }
+        open_high: { type: integer }
+        new_this_week: { type: integer }
+        mean_time_to_fix_hours: { type: [number, "null"] }
+        repos_covered: { type: integer }
+        repos_total: { type: integer }
+
+    TrendPoint:
+      type: object
+      required: [day, severity, open, new]
+      properties:
+        day: { type: string, format: date }
+        severity: { $ref: "#/components/schemas/Severity" }
+        open: { type: integer }
+        new: { type: integer }
+
+    RepoSummary:
+      type: object
+      required: [id, name, url, fail_on, last_scan_at, last_status, open_findings, critical, high, medium, low]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        url: { type: string }
+        fail_on: { type: string }
+        last_scan_at: { type: [string, "null"], format: date-time }
+        last_status: { type: string }
+        open_findings: { type: integer }
+        critical: { type: integer }
+        high: { type: integer }
+        medium: { type: integer }
+        low: { type: integer }
+
+    ScanRow:
+      type: object
+      required: [id, repository, repository_id, commit_sha, status, trigger, pr_number, error, created_at, started_at, finished_at, findings]
+      properties:
+        id: { type: string, format: uuid }
+        repository: { type: string }
+        repository_id: { type: string, format: uuid }
+        commit_sha: { type: string }
+        status: { type: string, enum: [queued, running, succeeded, failed, cancelled] }
+        trigger: { type: string }
+        pr_number: { type: [integer, "null"] }
+        error: { type: string }
+        created_at: { type: string, format: date-time }
+        started_at: { type: [string, "null"], format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+        findings: { type: integer }
+
+    ScanProgress:
+      type: object
+      required: [id, status, jobs_done, jobs_total, findings]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string }
+        jobs_done: { type: integer }
+        jobs_total: { type: integer }
+        findings: { type: integer }
+
+    Package:
+      type: object
+      required: [id, ecosystem, name, version, direct, dev, license, parents]
+      properties:
+        id: { type: string, description: "ecosystem:name@version" }
+        ecosystem: { type: string }
+        name: { type: string }
+        version: { type: string }
+        direct: { type: boolean }
+        dev: { type: boolean }
+        license: { type: string }
+        parents: { type: array, items: { type: string }, description: "IDs (ecosystem:name@version) of packages that depend on this one" }
+
+    Rule:
+      type: object
+      required: [id, scanner, severity, description]
+      properties:
+        id: { type: string }
+        scanner: { type: string }
+        severity: { $ref: "#/components/schemas/Severity" }
+        description: { type: string }
+        cwe: { type: string }
+
+    RepoSettingsInput:
+      type: object
+      required: [fail_on, enabled_scanners, ignored_paths]
+      properties:
+        fail_on: { type: string, enum: [critical, high, medium, low, info, never] }
+        enabled_scanners: { type: array, items: { type: string }, description: Empty = all. }
+        ignored_paths: { type: array, maxItems: 100, items: { type: string } }
+
+    RepoSettings:
+      allOf:
+        - $ref: "#/components/schemas/RepoSettingsInput"
+        - type: object
+          required: [disabled_rules]
+          properties:
+            disabled_rules: { type: array, items: { type: string } }
+
+    AuditEntry:
+      type: object
+      required: [id, actor, api_key, action, target_type, target_id, metadata, ip, request_id, created_at]
+      properties:
+        id: { type: integer }
+        actor: { type: string, description: GitHub login; empty for API keys and the system. }
+        api_key: { type: boolean }
+        action: { type: string }
+        target_type: { type: string }
+        target_id: { type: string }
+        metadata: { type: object, additionalProperties: true }
+        ip: { type: string }
+        request_id: { type: string }
+        created_at: { type: string, format: date-time }
+
+    APIKey:
+      type: object
+      required: [id, name, prefix, scopes, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        prefix: { type: string }
+        scopes: { type: array, items: { type: string } }
+        last_used_at: { type: [string, "null"], format: date-time }
+        expires_at: { type: [string, "null"], format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+
+    NotificationSettings:
+      type: object
+      required: [enabled, min_severity, email_to]
+      properties:
+        enabled: { type: boolean }
+        min_severity: { $ref: "#/components/schemas/Severity" }
+        slack_webhook: { type: string, description: Write-only. }
+        slack_configured: { type: boolean, readOnly: true }
+        email_to: { type: array, maxItems: 20, items: { type: string, format: email } }

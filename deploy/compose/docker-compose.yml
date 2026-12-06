@@ -19,6 +19,7 @@ x-env: &env
   GITHUB_APP_ID: ${GITHUB_APP_ID:-}
   GITHUB_APP_PRIVATE_KEY_PATH: /run/secrets/github-app.pem
   GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+  PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
 
 x-service: &service
   restart: unless-stopped
@@ -85,6 +86,10 @@ services:
     environment:
       <<: *env
       GRPC_ADDR: ":9090"
+      AUTH_MODE: ${AUTH_MODE:-none}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      SESSION_INSECURE: ${SESSION_INSECURE:-true} # plain http on localhost; set false behind TLS
     ports: ["127.0.0.1:8080:8080"]
 
   ingest:
@@ -130,7 +135,15 @@ services:
     environment:
       <<: *env
       FINDINGS_ADDR: api:9090
+      SMTP_ADDR: mailpit:1025
+      SMTP_FROM: cerberus@localhost
     secrets: [github-app.pem]
+
+  # Catches outgoing email in dev; UI at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    ports: ["127.0.0.1:8025:8025"]
 
 secrets:
   github-app.pem:

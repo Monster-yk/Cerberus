@@ -284,10 +284,11 @@ type InsertScanPackagesParams struct {
 	Dev       bool
 	License   string
 	Source    string
+	Parents   []string
 }
 
 const listScanPackages = `-- name: ListScanPackages :many
-SELECT ecosystem, name, version, direct, dev, license, source FROM scan_packages
+SELECT ecosystem, name, version, direct, dev, license, source, parents FROM scan_packages
 WHERE scan_id = $1 ORDER BY ecosystem, name, version
 `
 
@@ -299,6 +300,7 @@ type ListScanPackagesRow struct {
 	Dev       bool
 	License   string
 	Source    string
+	Parents   []string
 }
 
 func (q *Queries) ListScanPackages(ctx context.Context, scanID uuid.UUID) ([]ListScanPackagesRow, error) {
@@ -318,6 +320,7 @@ func (q *Queries) ListScanPackages(ctx context.Context, scanID uuid.UUID) ([]Lis
 			&i.Dev,
 			&i.License,
 			&i.Source,
+			&i.Parents,
 		); err != nil {
 			return nil, err
 		}

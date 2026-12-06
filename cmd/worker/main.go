@@ -66,6 +66,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Store:       st,
 		Fetcher:     worker.GitHubFetcher{Client: gh, MaxBytes: cfg.MaxRepoBytes, Limits: archive.DefaultLimits},
 		Scanners:    reg,
+		Settings:    st,
 		Logger:      log,
 		OrgJobLimit: cfg.OrgJobLimit,
 		MaxDeliver:  maxDeliver,

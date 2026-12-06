@@ -61,3 +61,13 @@ func MethodNotAllowed(w http.ResponseWriter, r *http.Request) {
 func Conflict(w http.ResponseWriter, r *http.Request, detail string) {
 	WriteProblem(w, r, http.StatusConflict, "Conflict", detail, nil)
 }
+
+// Unauthorized writes a 401 response.
+func Unauthorized(w http.ResponseWriter, r *http.Request) {
+	WriteProblem(w, r, http.StatusUnauthorized, "Unauthorized", "Authentication is required.", nil)
+}
+
+// Forbidden writes a 403 response.
+func Forbidden(w http.ResponseWriter, r *http.Request, detail string) {
+	WriteProblem(w, r, http.StatusForbidden, "Forbidden", detail, nil)
+}

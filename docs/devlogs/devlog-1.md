@@ -44,3 +44,11 @@
 - Learned: a fuzz test on the smallest parser (requirements.txt) found the first crash, in under a second.
 - Load: 5,000 packages scan in 0.28 s (47 MB allocated). 50,000 take 2.8 s (480 MB allocated, mostly JSON decoding).
 - Pending: the osv-scanner comparison (needs the OSV API), and a demo GIF.
+
+## 2026-12-07 — Phase 6 checkpoint
+
+- Built: steps 296-355: GitHub OAuth + PKCE, hashed sessions and API keys, RBAC, CSRF, audit log, triage with history, alerts, strict repo config, and the React dashboard embedded in the API binary.
+- Learned: triage has to follow the *issue*, not the row. Keying `finding_triage` by (repository, fingerprint) and copying it onto new rows with a trigger means a false positive stays dismissed on the next scan.
+- Learned: an SSE handler fights the server's `WriteTimeout`; `http.ResponseController.SetWriteDeadline` per event fixes it without loosening the timeout for everything else.
+- Learned: the libraries moved (TanStack Table v9 registers features explicitly; MSW 3 renamed options). Reading the types in `node_modules` beat guessing.
+- Pending: Lighthouse and axe runs, screenshots and the demo GIF (they need a browser against the running stack); running the Playwright suite (CI only, no local Postgres).

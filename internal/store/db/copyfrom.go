@@ -84,6 +84,7 @@ func (r iteratorForInsertScanPackages) Values() ([]interface{}, error) {
 		r.rows[0].Dev,
 		r.rows[0].License,
 		r.rows[0].Source,
+		r.rows[0].Parents,
 	}, nil
 }
 
@@ -92,5 +93,5 @@ func (r iteratorForInsertScanPackages) Err() error {
 }
 
 func (q *Queries) InsertScanPackages(ctx context.Context, arg []InsertScanPackagesParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"scan_packages"}, []string{"scan_id", "ecosystem", "name", "version", "direct", "dev", "license", "source"}, &iteratorForInsertScanPackages{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"scan_packages"}, []string{"scan_id", "ecosystem", "name", "version", "direct", "dev", "license", "source", "parents"}, &iteratorForInsertScanPackages{rows: arg})
 }

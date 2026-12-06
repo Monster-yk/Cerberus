@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Monster-yk/cerberus/internal/auth"
 	"github.com/Monster-yk/cerberus/internal/httpx"
 	"github.com/Monster-yk/cerberus/internal/page"
 	"github.com/Monster-yk/cerberus/internal/scans"
@@ -53,13 +54,16 @@ func toScanResponse(s scans.Scan) scanResponse {
 }
 
 type scanHandlers struct {
-	svc   ScanService
-	orgID uuid.UUID
+	svc ScanService
 }
 
 // create queues a scan. A retry with the same Idempotency-Key returns the
 // original scan with 200 and Idempotent-Replayed: true instead of a new 201.
 func (h scanHandlers) create(w http.ResponseWriter, r *http.Request) {
+	if err := auth.Require(r.Context(), auth.RoleMember, "write"); err != nil {
+		writeError(w, r, err)
+		return
+	}
 	repoID, err := uuidParam(r, "id")
 	if err != nil {
 		writeError(w, r, err)
@@ -71,7 +75,7 @@ func (h scanHandlers) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	scan, created, err := h.svc.Create(r.Context(), h.orgID, scans.NewScan{
+	scan, created, err := h.svc.Create(r.Context(), auth.OrgID(r.Context()), scans.NewScan{
 		RepositoryID:   repoID,
 		CommitSHA:      in.CommitSHA,
 		Trigger:        scans.TriggerManual,
@@ -102,7 +106,7 @@ func (h scanHandlers) listForRepo(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	p, err := h.svc.List(r.Context(), h.orgID, repoID, cursor, limit)
+	p, err := h.svc.List(r.Context(), auth.OrgID(r.Context()), repoID, cursor, limit)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -120,7 +124,7 @@ func (h scanHandlers) get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	scan, err := h.svc.Get(r.Context(), h.orgID, id)
+	scan, err := h.svc.Get(r.Context(), auth.OrgID(r.Context()), id)
 	if err != nil {
 		writeError(w, r, err)
 		return

@@ -27,6 +27,34 @@ type AffectedRange struct {
 	LastAffected string
 }
 
+type ApiKey struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	CreatedBy  *uuid.UUID
+	Name       string
+	Prefix     string
+	Hash       []byte
+	Scopes     []string
+	LastUsedAt *time.Time
+	ExpiresAt  *time.Time
+	RevokedAt  *time.Time
+	CreatedAt  time.Time
+}
+
+type AuditLog struct {
+	ID         int64
+	OrgID      *uuid.UUID
+	ActorID    *uuid.UUID
+	ApiKeyID   *uuid.UUID
+	Action     string
+	TargetType string
+	TargetID   string
+	Metadata   []byte
+	Ip         string
+	RequestID  string
+	CreatedAt  time.Time
+}
+
 type EpssScore struct {
 	Cve        string
 	Score      float32
@@ -59,6 +87,37 @@ type Finding struct {
 	OnChangedLine bool
 }
 
+type FindingEvent struct {
+	ID           int64
+	OrgID        uuid.UUID
+	RepositoryID uuid.UUID
+	Fingerprint  string
+	ActorID      *uuid.UUID
+	FromStatus   string
+	ToStatus     string
+	Comment      string
+	CreatedAt    time.Time
+}
+
+type FindingStatsDaily struct {
+	OrgID      uuid.UUID
+	Day        pgtype.Date
+	Severity   string
+	NewCount   int64
+	TotalCount int64
+}
+
+type FindingTriage struct {
+	RepositoryID uuid.UUID
+	Fingerprint  string
+	OrgID        uuid.UUID
+	Status       string
+	FirstSeenAt  time.Time
+	UpdatedAt    time.Time
+	UpdatedBy    *uuid.UUID
+	FixedAt      *time.Time
+}
+
 type Installation struct {
 	ID           int64
 	OrgID        uuid.UUID
@@ -86,6 +145,15 @@ type Membership struct {
 	CreatedAt time.Time
 }
 
+type NotificationSetting struct {
+	OrgID        uuid.UUID
+	Enabled      bool
+	MinSeverity  string
+	SlackWebhook string
+	EmailTo      []string
+	UpdatedAt    time.Time
+}
+
 type Org struct {
 	ID              uuid.UUID
 	Slug            string
@@ -106,17 +174,26 @@ type Outbox struct {
 }
 
 type Repository struct {
-	ID             uuid.UUID
-	OrgID          uuid.UUID
-	FullName       string
-	Url            string
-	DefaultBranch  string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	GithubID       *int64
-	InstallationID *int64
-	Private        bool
-	FailOn         string
+	ID              uuid.UUID
+	OrgID           uuid.UUID
+	FullName        string
+	Url             string
+	DefaultBranch   string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	GithubID        *int64
+	InstallationID  *int64
+	Private         bool
+	FailOn          string
+	EnabledScanners []string
+	IgnoredPaths    []string
+}
+
+type RuleSetting struct {
+	RepositoryID uuid.UUID
+	RuleID       string
+	Enabled      bool
+	UpdatedAt    time.Time
 }
 
 type Scan struct {
@@ -172,6 +249,18 @@ type ScanPackage struct {
 	Dev       bool
 	License   string
 	Source    string
+	Parents   []string
+}
+
+type Session struct {
+	IDHash     []byte
+	UserID     uuid.UUID
+	OrgID      *uuid.UUID
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	ExpiresAt  time.Time
+	Ip         string
+	UserAgent  string
 }
 
 type User struct {
@@ -180,6 +269,9 @@ type User struct {
 	Name      string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	GithubID  *int64
+	Login     string
+	AvatarUrl string
 }
 
 type VexStatement struct {

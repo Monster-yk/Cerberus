@@ -3,6 +3,7 @@ package notifier
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Monster-yk/cerberus/internal/alert"
 	"github.com/Monster-yk/cerberus/internal/finding"
 	"github.com/Monster-yk/cerberus/internal/github"
 	"github.com/Monster-yk/cerberus/internal/github/githubtest"
@@ -172,5 +174,39 @@ func TestNoInstallationIsSkipped(t *testing.T) {
 	}
 	if len(fake.CheckRuns()) != 0 {
 		t.Fatal("reported a scan with no installation")
+	}
+}
+
+type fakeAlerter struct{ events []alert.Event }
+
+func (f *fakeAlerter) Notify(_ context.Context, ev alert.Event) error {
+	f.events = append(f.events, ev)
+	return errors.New("slack down") // must not fail the report
+}
+
+func TestAlertsOnlyOnPolicyFailure(t *testing.T) {
+	n, st, fake := setup(t, 0)
+	al := &fakeAlerter{}
+	n.Alerter, n.PublicURL = al, "https://cerberus.example"
+	st.findings = []Stored{stored("critical", "a.go", 1, "f1"), stored("low", "b.go", 1, "f2")}
+	if err := n.Handle(context.Background(), event(t, queue.SubjectScanCompleted, st.rep.Scan.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if fake.CheckRuns()[0].Conclusion != "failure" || len(al.events) != 1 {
+		t.Fatalf("events %d", len(al.events))
+	}
+	ev := al.events[0]
+	if len(ev.Findings) != 1 || ev.Findings[0].Severity != "critical" || !strings.HasSuffix(ev.DetailsURL, st.rep.Scan.ID.String()) {
+		t.Fatalf("%+v", ev)
+	}
+
+	// Below the threshold: no alert.
+	n2, st2, _ := setup(t, 0)
+	al2 := &fakeAlerter{}
+	n2.Alerter = al2
+	st2.findings = []Stored{stored("medium", "a.go", 1, "f")}
+	_ = n2.Handle(context.Background(), event(t, queue.SubjectScanCompleted, st2.rep.Scan.ID))
+	if len(al2.events) != 0 {
+		t.Fatal("alerted on a passing scan")
 	}
 }

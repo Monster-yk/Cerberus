@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/Monster-yk/cerberus/internal/alert"
 	"github.com/Monster-yk/cerberus/internal/app"
 	"github.com/Monster-yk/cerberus/internal/config"
 	"github.com/Monster-yk/cerberus/internal/httpx"
@@ -48,7 +49,8 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		}
 	}()
 
-	n := &notifier.Notifier{Store: st, Findings: findings, GitHub: gh, CheckName: cfg.CheckName, Logger: log}
+	n := &notifier.Notifier{Store: st, Findings: findings, GitHub: gh, CheckName: cfg.CheckName, Logger: log, PublicURL: cfg.PublicURL,
+		Alerter: &alert.Alerter{Settings: st, SMTPAddr: cfg.SMTPAddr, From: cfg.SMTPFrom, Logger: log}}
 	return q.Consume(ctx, queue.ConsumeOptions{
 		Consumers: []queue.ConsumerSpec{
 			{Durable: "notifier-started", Subject: queue.SubjectScanStarted, MaxDeliver: 8},

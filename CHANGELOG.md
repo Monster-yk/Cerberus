@@ -6,6 +6,46 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
+Phase 6 checkpoint: dashboard, authentication and triage.
+
+### Added
+- GitHub OAuth login with state and PKCE, Postgres-backed sessions (only
+  hashes stored, idle and absolute timeouts, ID rotation on login), org
+  memberships synced from GitHub App installations, and org switching.
+- API keys (`cerb_...`, shown once, hashed, scoped, expiring, revocable) and
+  roles (viewer, member, admin, owner) enforced per endpoint.
+- CSRF protection via a required `X-Requested-By` header on cookie requests.
+- Dashboard API: findings list with allow-listed sorting and safe dynamic
+  filters, triage (single and bulk, one statement each) with a per-issue
+  timeline that carries over to future scans, KPIs, a 30/90-day trend from a
+  materialized view, repository summaries, scan history, live scan progress
+  over SSE, the dependency graph, rules, repository settings, notification
+  settings, API keys and an audit log.
+- Strict `.cerberus.yml` validation (unknown keys are errors) with a PR
+  finding that explains invalid files; repository settings (scanners,
+  ignored paths, disabled rules) applied by the worker.
+- Slack (Block Kit) and email alerts when a scan fails policy, with Mailpit in
+  the compose stack.
+- The React dashboard in `web/`, embedded in the API binary: overview,
+  repositories, scans with live progress, findings with URL filters and bulk
+  triage, finding detail, dependency table and React Flow graph, rules,
+  repository settings, notifications, API keys and audit log. Dark mode,
+  responsive layout, code splitting and list virtualisation.
+- Tests: auth (sessions, CSRF, API keys, OAuth against a fake GitHub),
+  handlers, Postgres integration tests for the new queries, a spec-vs-routes
+  drift test, 24 Vitest tests with MSW, and Playwright e2e specs run in CI.
+- Docs: `docs/auth.md`, ADR 0003, `docs/configuration.md`,
+  `docs/dashboard.md`, `web/README.md`.
+
+### Changed
+- Security headers: CSP on every response, HSTS, Permissions-Policy, COOP.
+- Findings statuses are now `open, acknowledged, false_positive, wont_fix,
+  fixed`; the scanner column accepts any scanner name.
+- Handlers take the org from the authenticated principal instead of a
+  process-wide default.
+
 ## [0.4.0] - 2026-12-06
 
 Phase 5 checkpoint: dependency scanning and SBOMs.

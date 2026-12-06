@@ -11,7 +11,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Monster-yk/cerberus/internal/alert"
 	"github.com/Monster-yk/cerberus/internal/diff"
+	"github.com/Monster-yk/cerberus/internal/finding"
 	"github.com/Monster-yk/cerberus/internal/github"
 	"github.com/Monster-yk/cerberus/internal/queue"
 	"github.com/Monster-yk/cerberus/internal/report"
@@ -48,12 +50,20 @@ type GitHub interface {
 	ListPullRequestFiles(ctx context.Context, installationID int64, repo string, number int) ([]github.PRFile, error)
 }
 
+// Alerter delivers policy-failure alerts.
+type Alerter interface {
+	Notify(ctx context.Context, ev alert.Event) error
+}
+
 // Notifier handles ScanStarted and ScanCompleted.
 type Notifier struct {
 	Store     Store
 	Findings  Findings
 	GitHub    GitHub
 	CheckName string
+	// Alerter, when set, is told about scans that fail policy (Slack/email).
+	Alerter   Alerter
+	PublicURL string // dashboard base URL for links in alerts
 	Logger    *slog.Logger
 	Now       func() time.Time
 }
@@ -159,6 +169,21 @@ func (n *Notifier) completed(ctx context.Context, rep store.ScanReport) error {
 	if pr > 0 && scan.Status != "cancelled" {
 		if _, err := n.GitHub.UpsertComment(ctx, rep.InstallationID, rep.RepoFullName, pr, report.Marker, r.Summary); err != nil {
 			return err
+		}
+	}
+	if r.Conclusion == "failure" && n.Alerter != nil {
+		var blocking []finding.Finding
+		for _, it := range items {
+			if it.Introduced(haveDiff) && finding.AtLeast(it.Severity, rep.FailOn) {
+				blocking = append(blocking, it.Finding)
+			}
+		}
+		ev := alert.Event{OrgID: scan.OrgID, Repo: rep.RepoFullName, CommitSHA: scan.CommitSha, PRNumber: pr, Title: r.Title, Findings: blocking}
+		if n.PublicURL != "" {
+			ev.DetailsURL = n.PublicURL + "/scans/" + scan.ID.String()
+		}
+		if err := n.Alerter.Notify(ctx, ev); err != nil {
+			n.Logger.Warn("alert failed", "scan_id", scan.ID, "err", err) // never fail the report over an alert
 		}
 	}
 	n.Logger.Info("scan reported", "scan_id", scan.ID, "repo", rep.RepoFullName, "pr", pr,
