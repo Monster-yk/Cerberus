@@ -104,5 +104,5 @@ UPDATE findings SET on_changed_line = true WHERE id = ANY(sqlc.arg('ids')::uuid[
 
 -- name: InsertFindings :copyfrom
 INSERT INTO findings (org_id, scan_id, repository_id, job_id, scanner, rule_id, severity, title,
-                      file_path, line, end_line, snippet, message, remediation, cwe, fingerprint)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16);
+                      file_path, line, end_line, snippet, message, remediation, cwe, fingerprint, trace)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17);

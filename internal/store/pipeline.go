@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -217,7 +218,7 @@ func (s *Store) CompleteJob(ctx context.Context, job queue.ScanJob, fs []finding
 					Scanner: f.Scanner, RuleID: f.RuleID, Severity: f.Severity, Title: f.Title,
 					FilePath: f.File, Line: int32(f.StartLine), EndLine: int32(f.EndLine), //nolint:gosec // line numbers fit
 					Snippet: f.Snippet, Message: f.Message, Remediation: f.Remediation,
-					Cwe: f.CWE, Fingerprint: f.Fingerprint,
+					Cwe: f.CWE, Fingerprint: f.Fingerprint, Trace: traceJSON(f.Trace),
 				})
 			}
 			if _, err := q.InsertFindings(ctx, rows); err != nil {
@@ -348,4 +349,22 @@ func (s *Store) BaselineScanID(ctx context.Context, scanID, repoID uuid.UUID) (u
 		return uuid.Nil, false, mapErr(err)
 	}
 	return base.ID, true, nil
+}
+
+// maxTraceSteps matches the findings_trace_check constraint.
+const maxTraceSteps = 32
+
+// traceJSON encodes a data-flow trace for the jsonb column; nil stays NULL.
+func traceJSON(tr []finding.TraceStep) []byte {
+	if len(tr) == 0 {
+		return nil
+	}
+	if len(tr) > maxTraceSteps {
+		tr = append(tr[:2:2], tr[len(tr)-maxTraceSteps+2:]...)
+	}
+	b, err := json.Marshal(tr)
+	if err != nil {
+		return nil
+	}
+	return b
 }

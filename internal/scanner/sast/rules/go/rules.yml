@@ -1,0 +1,211 @@
+rules:
+  - id: go.sql-injection
+    title: SQL injection
+    mode: taint
+    kinds: [sql]
+    languages: [go]
+    severity: high
+    cwe: CWE-89
+    owasp: A03:2021
+    message: Request data reaches a SQL query without placeholders.
+    remediation: Pass values as arguments (db.Query("... WHERE id = $1", id)).
+
+  - id: go.command-injection
+    title: OS command injection
+    mode: taint
+    kinds: [cmd]
+    languages: [go]
+    severity: critical
+    cwe: CWE-78
+    owasp: A03:2021
+    message: Request data controls the program or arguments passed to exec.
+    remediation: Use a fixed binary and validate arguments against an allow-list.
+
+  - id: go.path-traversal
+    title: Path traversal
+    mode: taint
+    kinds: [path]
+    languages: [go]
+    severity: high
+    cwe: CWE-22
+    owasp: A01:2021
+    message: Request data is used as a file path.
+    remediation: Use os.Root (Go 1.24+) or filepath.Clean plus a prefix check against the base directory.
+
+  - id: go.ssrf
+    title: Server-side request forgery
+    mode: taint
+    kinds: [ssrf]
+    languages: [go]
+    severity: high
+    cwe: CWE-918
+    owasp: A10:2021
+    message: Request data controls the URL of an outbound HTTP request.
+    remediation: Allow-list hosts; block private addresses in a custom DialContext.
+
+  - id: go.open-redirect
+    title: Open redirect
+    mode: taint
+    kinds: [redirect]
+    languages: [go]
+    severity: medium
+    cwe: CWE-601
+    message: Request data controls a redirect target.
+    remediation: Redirect only to relative paths or to an allow-list of hosts.
+
+  - id: go.reflected-xss
+    title: Cross-site scripting
+    mode: taint
+    kinds: [xss]
+    languages: [go]
+    severity: high
+    cwe: CWE-79
+    owasp: A03:2021
+    message: Request data is written to the response without HTML escaping.
+    remediation: Render with html/template, or escape with html.EscapeString.
+
+  - id: go.template-injection
+    title: Template injection
+    mode: taint
+    kinds: [template]
+    languages: [go]
+    severity: high
+    cwe: CWE-1336
+    message: Request data is parsed as a template.
+    remediation: Parse templates from files or constants; pass input as data.
+
+  - id: go.weak-hash
+    title: Weak hash algorithm
+    languages: [go]
+    severity: medium
+    cwe: CWE-328
+    owasp: A02:2021
+    message: MD5 and SHA-1 are broken for security uses.
+    remediation: Use crypto/sha256; for passwords use bcrypt or argon2.
+    pattern-either:
+      - pattern: md5.New()
+      - pattern: md5.Sum(...)
+      - pattern: sha1.New()
+      - pattern: sha1.Sum(...)
+
+  - id: go.weak-cipher
+    title: Weak cipher
+    languages: [go]
+    severity: high
+    cwe: CWE-327
+    owasp: A02:2021
+    message: DES and RC4 do not protect confidentiality.
+    pattern-either:
+      - pattern: des.NewCipher(...)
+      - pattern: des.NewTripleDESCipher(...)
+      - pattern: rc4.NewCipher(...)
+
+  - id: go.tls-insecure-skip-verify
+    title: TLS certificate verification disabled
+    languages: [go]
+    severity: high
+    cwe: CWE-295
+    message: InsecureSkipVerify accepts any certificate.
+    pattern: 'tls.Config{..., InsecureSkipVerify: true, ...}'
+
+  - id: go.tls-min-version
+    title: Old TLS version allowed
+    languages: [go]
+    severity: medium
+    cwe: CWE-326
+    message: TLS 1.0 and 1.1 are deprecated.
+    pattern-either:
+      - pattern: 'tls.Config{..., MinVersion: tls.VersionTLS10, ...}'
+      - pattern: 'tls.Config{..., MinVersion: tls.VersionTLS11, ...}'
+      - pattern: 'tls.Config{..., MinVersion: tls.VersionSSL30, ...}'
+
+  - id: go.math-rand-security
+    title: math/rand used for a secret
+    languages: [go]
+    severity: medium
+    cwe: CWE-338
+    message: math/rand is predictable; use crypto/rand for tokens and keys.
+    patterns:
+      - pattern-either:
+          - pattern: $V := rand.$F(...)
+          - pattern: $V = rand.$F(...)
+      - metavariable-regex:
+          metavariable: $V
+          regex: (?i)(token|secret|key|nonce|salt|password|otp)
+      - metavariable-regex:
+          metavariable: $F
+          regex: ^(Int|Intn|Int63|Int31|Uint32|Uint64|Int63n|Int31n|IntN|N)$
+
+  - id: go.sql-string-format
+    title: SQL built with fmt.Sprintf
+    languages: [go]
+    severity: medium
+    cwe: CWE-89
+    message: Formatting values into SQL text is injection-prone.
+    remediation: Use placeholders and pass values as arguments.
+    patterns:
+      - pattern-either:
+          - pattern: db.Query(fmt.Sprintf($F, ...), ...)
+          - pattern: db.Exec(fmt.Sprintf($F, ...), ...)
+          - pattern: db.QueryRow(fmt.Sprintf($F, ...), ...)
+      - metavariable-regex:
+          metavariable: $F
+          regex: (?i)(select|insert|update|delete)
+
+  - id: go.unhandled-http-server-timeouts
+    title: http.ListenAndServe without timeouts
+    languages: [go]
+    severity: low
+    cwe: CWE-400
+    message: The default server has no read/write timeouts, so slow clients can exhaust connections.
+    remediation: Use an http.Server with ReadHeaderTimeout set.
+    pattern-either:
+      - pattern: http.ListenAndServe(...)
+      - pattern: http.ListenAndServeTLS(...)
+
+  - id: go.template-html-unescaped
+    title: template.HTML from a variable
+    languages: [go]
+    severity: medium
+    cwe: CWE-79
+    message: template.HTML marks content as safe, bypassing html/template escaping.
+    patterns:
+      - pattern: template.HTML($X)
+      - pattern-not: template.HTML("...")
+
+  - id: go.file-permissions
+    title: World-writable file permissions
+    languages: [go]
+    severity: low
+    cwe: CWE-732
+    message: Files created with 0777/0666 can be modified by any local user.
+    patterns:
+      - pattern-either:
+          - pattern: os.WriteFile($P, $D, $M)
+          - pattern: os.MkdirAll($P, $M)
+          - pattern: os.Chmod($P, $M)
+      - metavariable-regex:
+          metavariable: $M
+          regex: ^0o?7?(777|666)$|^0o?(777|666)$
+
+  - id: go.hardcoded-credentials
+    title: Hard-coded password
+    languages: [go]
+    severity: high
+    cwe: CWE-798
+    message: A password is assigned a string literal.
+    patterns:
+      - pattern-either:
+          - pattern: $K := "..."
+          - pattern: $K = "..."
+      - metavariable-regex:
+          metavariable: $K
+          regex: (?i)^(password|passwd|dbpassword|db_password)$
+
+  - id: go.unsafe-pointer
+    title: Use of package unsafe
+    languages: [go]
+    severity: info
+    cwe: CWE-242
+    message: unsafe.Pointer bypasses type safety; review carefully.
+    pattern: unsafe.Pointer(...)

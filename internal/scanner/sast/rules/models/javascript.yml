@@ -1,0 +1,194 @@
+# Taint model for JavaScript and TypeScript (Express, Koa, Next.js, Node core).
+# Sources are attacker-controlled values; sinks bind $SINK to the dangerous
+# argument; sanitizers stop taint for the listed kinds (all kinds if none).
+language: javascript
+
+sources:
+  - label: http
+    pattern-either:
+      - pattern: req.query
+      - pattern: req.body
+      - pattern: req.params
+      - pattern: req.headers
+      - pattern: req.cookies
+      - pattern: req.url
+      - pattern: req.originalUrl
+      - pattern: req.path
+      - pattern: req.hostname
+      - pattern: req.get(...)
+      - pattern: req.header(...)
+      - pattern: req.param(...)
+      - pattern: ctx.query
+      - pattern: ctx.params
+      - pattern: ctx.request.body
+      - pattern: ctx.request.query
+      - pattern: ctx.headers
+  - label: browser
+    pattern-either:
+      - pattern: location.search
+      - pattern: location.hash
+      - pattern: location.href
+      - pattern: window.location.search
+      - pattern: window.location.hash
+      - pattern: window.location.href
+      - pattern: document.URL
+      - pattern: document.referrer
+      - pattern: document.cookie
+      - pattern: window.name
+  - label: env
+    pattern-either:
+      - pattern: process.argv
+
+sinks:
+  - kind: sql
+    pattern-either:
+      - pattern: $DB.query($SINK, ...)
+      - pattern: $DB.execute($SINK, ...)
+      - pattern: $DB.raw($SINK, ...)
+      - pattern: $DB.$queryRawUnsafe($SINK, ...)
+      - pattern: $DB.$executeRawUnsafe($SINK, ...)
+      - pattern: $DB.whereRaw($SINK, ...)
+      - pattern: $DB.exec($SINK)
+  - kind: nosql
+    pattern-either:
+      - pattern: '$C.find({$where: $SINK})'
+      - pattern: $C.findOne($SINK)
+      - pattern: $C.deleteMany($SINK)
+      - pattern: $C.updateMany($SINK, ...)
+  - kind: cmd
+    pattern-either:
+      - pattern: child_process.exec($SINK, ...)
+      - pattern: child_process.execSync($SINK, ...)
+      - pattern: child_process.spawn($SINK, ...)
+      - pattern: child_process.spawnSync($SINK, ...)
+      - pattern: child_process.execFile($SINK, ...)
+      - pattern: child_process.execFileSync($SINK, ...)
+      - pattern: shelljs.exec($SINK, ...)
+  - kind: code
+    pattern-either:
+      - pattern: eval($SINK)
+      - pattern: Function(..., $SINK)
+      - pattern: new Function(..., $SINK)
+      - pattern: setTimeout($SINK, ...)
+      - pattern: setInterval($SINK, ...)
+      - pattern: vm.runInNewContext($SINK, ...)
+      - pattern: vm.runInThisContext($SINK, ...)
+      - pattern: vm.runInContext($SINK, ...)
+      - pattern: new vm.Script($SINK, ...)
+  - kind: xss
+    pattern-either:
+      - pattern: res.send($SINK)
+      - pattern: res.write($SINK)
+      - pattern: res.end($SINK)
+      - pattern: ctx.body = $SINK
+      - pattern: $EL.innerHTML = $SINK
+      - pattern: $EL.outerHTML = $SINK
+      - pattern: document.write($SINK)
+      - pattern: document.writeln($SINK)
+      - pattern: $EL.insertAdjacentHTML($POS, $SINK)
+  - kind: path
+    pattern-either:
+      - pattern: fs.readFile($SINK, ...)
+      - pattern: fs.readFileSync($SINK, ...)
+      - pattern: fs.writeFile($SINK, ...)
+      - pattern: fs.writeFileSync($SINK, ...)
+      - pattern: fs.createReadStream($SINK, ...)
+      - pattern: fs.createWriteStream($SINK, ...)
+      - pattern: fs.unlink($SINK, ...)
+      - pattern: fs.unlinkSync($SINK, ...)
+      - pattern: fs.promises.readFile($SINK, ...)
+      - pattern: res.sendFile($SINK, ...)
+      - pattern: res.download($SINK, ...)
+  - kind: ssrf
+    pattern-either:
+      - pattern: fetch($SINK, ...)
+      - pattern: axios($SINK, ...)
+      - pattern: axios.get($SINK, ...)
+      - pattern: axios.post($SINK, ...)
+      - pattern: axios.request($SINK)
+      - pattern: http.get($SINK, ...)
+      - pattern: https.get($SINK, ...)
+      - pattern: http.request($SINK, ...)
+      - pattern: https.request($SINK, ...)
+      - pattern: got($SINK, ...)
+      - pattern: request($SINK, ...)
+      - pattern: needle.get($SINK, ...)
+  - kind: redirect
+    pattern-either:
+      - pattern: res.redirect($SINK)
+      - pattern: ctx.redirect($SINK)
+      - pattern: location.href = $SINK
+      - pattern: window.location.href = $SINK
+      - pattern: window.location = $SINK
+      - pattern: location.assign($SINK)
+      - pattern: location.replace($SINK)
+  - kind: regex
+    pattern-either:
+      - pattern: new RegExp($SINK, ...)
+      - pattern: RegExp($SINK, ...)
+  - kind: deserialize
+    pattern-either:
+      - pattern: serialize.unserialize($SINK)
+      - pattern: nodeSerialize.unserialize($SINK)
+      - pattern: yaml.load($SINK)
+  - kind: template
+    pattern-either:
+      - pattern: ejs.render($SINK, ...)
+      - pattern: pug.render($SINK, ...)
+      - pattern: pug.compile($SINK, ...)
+      - pattern: handlebars.compile($SINK, ...)
+      - pattern: Handlebars.compile($SINK, ...)
+      - pattern: nunjucks.renderString($SINK, ...)
+  - kind: log
+    pattern-either:
+      - pattern: console.log($SINK)
+      - pattern: logger.info($SINK)
+  - kind: header
+    pattern-either:
+      - pattern: res.setHeader($NAME, $SINK)
+      - pattern: res.set($NAME, $SINK)
+
+sanitizers:
+  - kinds: [sql, nosql, cmd, path, code, xss, ssrf, redirect, template, regex]
+    pattern-either:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+      - pattern: Boolean(...)
+      - pattern: Math.floor(...)
+      - pattern: uuid.validate(...)
+  - kinds: [xss]
+    pattern-either:
+      - pattern: escapeHtml(...)
+      - pattern: escape(...)
+      - pattern: he.encode(...)
+      - pattern: DOMPurify.sanitize(...)
+      - pattern: sanitizeHtml(...)
+      - pattern: validator.escape(...)
+      - pattern: encodeURIComponent(...)
+      - pattern: JSON.stringify(...)
+  - kinds: [sql]
+    pattern-either:
+      - pattern: mysql.escape(...)
+      - pattern: $DB.escape(...)
+      - pattern: SqlString.escape(...)
+      - pattern: pgFormat(...)
+  - kinds: [cmd]
+    pattern-either:
+      - pattern: shellQuote.quote(...)
+      - pattern: shellescape(...)
+  - kinds: [path]
+    pattern-either:
+      - pattern: path.basename(...)
+      - pattern: sanitizeFilename(...)
+  - kinds: [regex]
+    pattern-either:
+      - pattern: escapeRegExp(...)
+      - pattern: _.escapeRegExp(...)
+  - kinds: [nosql]
+    pattern-either:
+      - pattern: mongoSanitize(...)
+      - pattern: String(...)
+  - kinds: [log]
+    pattern-either:
+      - pattern: $X.replace(...)

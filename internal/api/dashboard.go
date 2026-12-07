@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	sastrules "github.com/Monster-yk/cerberus/internal/scanner/sast/rules"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -106,6 +107,9 @@ var Catalog []RuleInfo
 func init() {
 	for _, r := range secrets.DefaultRules() {
 		Catalog = append(Catalog, RuleInfo{ID: r.ID, Scanner: "secrets", Severity: r.Severity, Description: r.Description, CWE: r.CWE})
+	}
+	for _, r := range sastrules.MustBuiltin().Rules {
+		Catalog = append(Catalog, RuleInfo{ID: r.ID, Scanner: "sast", Severity: r.Severity, Description: r.Title + ": " + r.Message, CWE: r.CWE})
 	}
 }
 

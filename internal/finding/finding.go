@@ -55,6 +55,17 @@ type Finding struct {
 	Remediation string `json:"remediation,omitempty"`
 	CWE         string `json:"cwe,omitempty"`
 	Fingerprint string `json:"fingerprint"`
+	// Trace is the source-to-sink path for data-flow findings (SAST taint).
+	Trace []TraceStep `json:"trace,omitempty"`
+}
+
+// TraceStep is one hop of a data-flow trace.
+type TraceStep struct {
+	File    string `json:"file"`
+	Line    int    `json:"line"`
+	Col     int    `json:"col,omitempty"`
+	Kind    string `json:"kind"` // source, assign, call, return, sink
+	Snippet string `json:"snippet"`
 }
 
 // normalise strips whitespace differences so re-indenting or reformatting a

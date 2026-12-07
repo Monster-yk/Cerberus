@@ -269,6 +269,8 @@ type FindingRow struct {
 	IsNew         bool      `json:"is_new"`
 	OnChangedLine bool      `json:"on_changed_line"`
 	CreatedAt     time.Time `json:"created_at"`
+	// Trace is the data-flow path for SAST findings; only GetFinding fills it.
+	Trace json.RawMessage `json:"trace,omitempty"`
 }
 
 // ListFindings returns one page and the total count. The SQL is built from
@@ -364,15 +366,19 @@ func (s *Store) GetFinding(ctx context.Context, orgID, id uuid.UUID) (FindingRow
 
 func (s *Store) listByID(ctx context.Context, orgID, id uuid.UUID) ([]FindingRow, int, error) {
 	rows, err := s.pool.Query(ctx, `SELECT f.id, f.scan_id, f.repository_id, r.full_name, f.scanner, f.rule_id, f.severity, f.title, f.file_path,
-		f.line, f.end_line, f.snippet, f.message, f.remediation, f.cwe, f.fingerprint, f.status, f.is_new, f.on_changed_line, f.created_at
+		f.line, f.end_line, f.snippet, f.message, f.remediation, f.cwe, f.fingerprint, f.status, f.is_new, f.on_changed_line, f.created_at, f.trace
 		FROM findings f JOIN repositories r ON r.id = f.repository_id WHERE f.org_id = $1 AND f.id = $2`, orgID, id)
 	if err != nil {
 		return nil, 0, mapErr(err)
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (FindingRow, error) {
 		var x FindingRow
+		var trace []byte
 		err := r.Scan(&x.ID, &x.ScanID, &x.RepositoryID, &x.Repository, &x.Scanner, &x.RuleID, &x.Severity, &x.Title, &x.File,
-			&x.Line, &x.EndLine, &x.Snippet, &x.Message, &x.Remediation, &x.CWE, &x.Fingerprint, &x.Status, &x.IsNew, &x.OnChangedLine, &x.CreatedAt)
+			&x.Line, &x.EndLine, &x.Snippet, &x.Message, &x.Remediation, &x.CWE, &x.Fingerprint, &x.Status, &x.IsNew, &x.OnChangedLine, &x.CreatedAt, &trace)
+		if len(trace) > 0 {
+			x.Trace = trace
+		}
 		return x, err
 	})
 	return out, len(out), mapErr(err)

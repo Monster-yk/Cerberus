@@ -800,6 +800,20 @@ components:
         is_new: { type: boolean }
         on_changed_line: { type: boolean }
         created_at: { type: string, format: date-time }
+        trace:
+          type: array
+          description: Source-to-sink data-flow path (SAST taint findings, detail endpoint only). Snippets are untrusted text.
+          items: { $ref: "#/components/schemas/TraceStep" }
+
+    TraceStep:
+      type: object
+      required: [file, line, kind, snippet]
+      properties:
+        file: { type: string }
+        line: { type: integer }
+        col: { type: integer }
+        kind: { type: string, enum: [source, assign, call, return, sink] }
+        snippet: { type: string }
 
     FindingPage:
       type: object

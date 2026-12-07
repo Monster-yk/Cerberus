@@ -2,7 +2,8 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { db } from '@/test/handlers'
 import { renderAt } from '@/test/render'
-import FindingDetailPage, { cweURL, triageSchema } from './FindingDetailPage'
+import { render } from '@testing-library/react'
+import FindingDetailPage, { cweURL, DataFlow, triageSchema } from './FindingDetailPage'
 
 describe('finding detail', () => {
   it('links CWEs only for well-formed IDs', () => {
@@ -26,5 +27,21 @@ describe('finding detail', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(db.triaged).toEqual([{ id: 'f3', status: 'false_positive', comment: 'test fixture' }]))
     expect(db.csrfHeaders).toEqual(['cerberus'])
+  })
+
+  it('renders a data-flow trace from source to sink as text', () => {
+    render(
+      <DataFlow
+        trace={[
+          { file: 'routes/u.js', line: 3, kind: 'source', snippet: 'const id = req.query.id' },
+          { file: 'db/repo.js', line: 2, kind: 'sink', snippet: '<script>db.query(q)</script>' },
+        ]}
+      />,
+    )
+    const items = screen.getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    expect(items[0]).toHaveTextContent('Source routes/u.js:3')
+    expect(items[1]).toHaveTextContent('<script>db.query(q)</script>')
+    expect(document.querySelector('script')).toBeNull()
   })
 })

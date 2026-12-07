@@ -42,6 +42,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "help", "-h", "--help":
 		usage(stdout)
 		return ExitOK
+	case "rules":
+		return runRules(ctx, args[1:], stdout, stderr)
 	case "scan":
 		if len(args) < 2 {
 			usage(stderr)
@@ -75,6 +77,9 @@ func usage(w io.Writer) {
 Usage:
   cerberus scan secrets [flags] [path]
   cerberus scan deps [flags] [path]      (online via api.osv.dev, or --db for the offline mirror)
+  cerberus scan code [flags] [path]      (SAST: JavaScript, TypeScript, Go)
+  cerberus rules list [--rules dir]
+  cerberus rules test <dir>              (check // ruleid: and // ok: annotations)
   cerberus scan <scanner> --help
   cerberus version
 

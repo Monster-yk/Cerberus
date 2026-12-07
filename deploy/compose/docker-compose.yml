@@ -103,7 +103,7 @@ services:
     build: { <<: *build, args: { SERVICE: scheduler } }
     environment:
       <<: *env
-      SCANNERS: ${SCANNERS:-secrets,deps}
+      SCANNERS: ${SCANNERS:-secrets,deps,sast}
 
   worker:
     <<: *service

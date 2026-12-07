@@ -108,7 +108,7 @@ func Load() (Config, error) {
 	c.GitHubPrivateKeyPath = os.Getenv("GITHUB_APP_PRIVATE_KEY_PATH")
 	c.GitHubWebhookSecret = os.Getenv("GITHUB_WEBHOOK_SECRET")
 	c.CheckName = getenv("CHECK_NAME", "Cerberus")
-	c.Scanners = splitList(getenv("SCANNERS", "secrets,deps"))
+	c.Scanners = splitList(getenv("SCANNERS", "secrets,deps,sast"))
 	c.SandboxImage = getenv("SANDBOX_IMAGE", "alpine:3.20")
 	if v := os.Getenv("GITHUB_APP_ID"); v != "" {
 		if c.GitHubAppID, err = strconv.ParseInt(v, 10, 64); err != nil || c.GitHubAppID <= 0 {

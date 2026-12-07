@@ -151,3 +151,27 @@ func TestScanDepsAgainstFakeOSV(t *testing.T) {
 		t.Fatalf("sarif: %d", code)
 	}
 }
+
+func TestScanCodeAndRules(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "app.js"), []byte("app.get('/', (req, res) => { res.redirect(req.query.next) })\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	code := Run(context.Background(), []string{"scan", "code", "--format", "sarif", dir}, &out, &errb)
+	if code != ExitFindings || !strings.Contains(out.String(), "js.open-redirect") || !strings.Contains(out.String(), "codeFlows") {
+		t.Fatalf("code %d out %s err %s", code, out.String(), errb.String())
+	}
+	out.Reset()
+	if code := Run(context.Background(), []string{"scan", "code", "--only", "nope", dir}, &out, &errb); code != ExitError {
+		t.Fatalf("unknown rule: %d", code)
+	}
+	out.Reset()
+	if code := Run(context.Background(), []string{"rules", "list"}, &out, &errb); code != ExitOK || !strings.Contains(out.String(), "js.sql-injection") {
+		t.Fatalf("list %d %s", code, out.String())
+	}
+	out.Reset()
+	if code := Run(context.Background(), []string{"rules", "test", "../scanner/sast/rules"}, &out, &errb); code != ExitOK {
+		t.Fatalf("test %d %s %s", code, out.String(), errb.String())
+	}
+}

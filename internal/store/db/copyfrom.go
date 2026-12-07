@@ -45,6 +45,7 @@ func (r iteratorForInsertFindings) Values() ([]interface{}, error) {
 		r.rows[0].Remediation,
 		r.rows[0].Cwe,
 		r.rows[0].Fingerprint,
+		r.rows[0].Trace,
 	}, nil
 }
 
@@ -53,7 +54,7 @@ func (r iteratorForInsertFindings) Err() error {
 }
 
 func (q *Queries) InsertFindings(ctx context.Context, arg []InsertFindingsParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"findings"}, []string{"org_id", "scan_id", "repository_id", "job_id", "scanner", "rule_id", "severity", "title", "file_path", "line", "end_line", "snippet", "message", "remediation", "cwe", "fingerprint"}, &iteratorForInsertFindings{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"findings"}, []string{"org_id", "scan_id", "repository_id", "job_id", "scanner", "rule_id", "severity", "title", "file_path", "line", "end_line", "snippet", "message", "remediation", "cwe", "fingerprint", "trace"}, &iteratorForInsertFindings{rows: arg})
 }
 
 // iteratorForInsertScanPackages implements pgx.CopyFromSource.

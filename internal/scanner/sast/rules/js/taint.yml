@@ -1,0 +1,142 @@
+# Data-flow rules: each reports untrusted input (models/javascript.yml
+# sources) reaching a sink of the listed kind without a sanitizer.
+rules:
+  - id: js.sql-injection
+    title: SQL injection
+    mode: taint
+    kinds: [sql]
+    languages: [javascript]
+    severity: high
+    cwe: CWE-89
+    owasp: A03:2021
+    message: User input reaches a SQL query without parameterisation.
+    remediation: Use placeholders (db.query('... WHERE id = $1', [id])) or a query builder; never concatenate input into SQL.
+
+  - id: js.nosql-injection
+    title: NoSQL injection
+    mode: taint
+    kinds: [nosql]
+    languages: [javascript]
+    severity: high
+    cwe: CWE-943
+    owasp: A03:2021
+    message: User input is used as a MongoDB query object, so operators like $ne or $where can be injected.
+    remediation: Cast fields to the expected type (String(id)) or use express-mongo-sanitize.
+
+  - id: js.command-injection
+    title: OS command injection
+    mode: taint
+    kinds: [cmd]
+    languages: [javascript]
+    severity: critical
+    cwe: CWE-78
+    owasp: A03:2021
+    message: User input reaches a shell command.
+    remediation: Use execFile/spawn with an argument array and a fixed binary; never pass input to a shell.
+
+  - id: js.code-injection
+    title: Code injection
+    mode: taint
+    kinds: [code]
+    languages: [javascript]
+    severity: critical
+    cwe: CWE-94
+    owasp: A03:2021
+    message: User input is evaluated as code.
+    remediation: Remove eval/new Function/vm; parse data with JSON.parse instead.
+
+  - id: js.reflected-xss
+    title: Cross-site scripting
+    mode: taint
+    kinds: [xss]
+    languages: [javascript]
+    severity: high
+    cwe: CWE-79
+    owasp: A03:2021
+    message: User input is written into an HTML response or the DOM without escaping.
+    remediation: Render through a template engine that escapes by default, or escape with a library like he or DOMPurify.
+
+  - id: js.path-traversal
+    title: Path traversal
+    mode: taint
+    kinds: [path]
+    languages: [javascript]
+    severity: high
+    cwe: CWE-22
+    owasp: A01:2021
+    message: User input is used as a file path, so ../ sequences can reach files outside the intended directory.
+    remediation: Resolve the path, then check it still starts with the allowed base directory; or use path.basename.
+
+  - id: js.ssrf
+    title: Server-side request forgery
+    mode: taint
+    kinds: [ssrf]
+    languages: [javascript]
+    severity: high
+    cwe: CWE-918
+    owasp: A10:2021
+    message: User input controls the URL of an outbound request.
+    remediation: Allow-list hosts and schemes; block private and link-local addresses after DNS resolution.
+
+  - id: js.open-redirect
+    title: Open redirect
+    mode: taint
+    kinds: [redirect]
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-601
+    owasp: A01:2021
+    message: User input controls a redirect target.
+    remediation: Redirect only to relative paths or to an allow-list of hosts.
+
+  - id: js.regex-injection
+    title: Regular expression injection (ReDoS)
+    mode: taint
+    kinds: [regex]
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-1333
+    message: User input is compiled as a regular expression, which can hang the event loop.
+    remediation: Escape input with escapeRegExp, or match with string methods.
+
+  - id: js.unsafe-deserialization
+    title: Unsafe deserialization
+    mode: taint
+    kinds: [deserialize]
+    languages: [javascript]
+    severity: critical
+    cwe: CWE-502
+    owasp: A08:2021
+    message: User input is deserialised by a library that can execute code.
+    remediation: Use JSON.parse; with js-yaml use yaml.load only on trusted input (v4 is safe by default).
+
+  - id: js.template-injection
+    title: Server-side template injection
+    mode: taint
+    kinds: [template]
+    languages: [javascript]
+    severity: critical
+    cwe: CWE-1336
+    owasp: A03:2021
+    message: User input is compiled as a template, which can lead to code execution.
+    remediation: Pass input as template data, never as the template source.
+
+  - id: js.log-injection
+    title: Log injection
+    mode: taint
+    kinds: [log]
+    languages: [javascript]
+    severity: low
+    cwe: CWE-117
+    message: User input is written to logs unencoded, so newlines can forge entries.
+    remediation: Use a structured logger, or strip CR/LF before logging.
+
+  - id: js.header-injection
+    title: HTTP header injection
+    mode: taint
+    kinds: [header]
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-113
+    message: User input is written into a response header.
+    remediation: Validate the value against an allow-list; reject CR/LF.

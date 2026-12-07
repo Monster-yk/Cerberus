@@ -85,6 +85,7 @@ type Finding struct {
 	JobID         *uuid.UUID
 	IsNew         bool
 	OnChangedLine bool
+	Trace         []byte
 }
 
 type FindingEvent struct {

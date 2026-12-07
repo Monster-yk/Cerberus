@@ -1,0 +1,293 @@
+# Pattern rules: dangerous APIs and insecure configuration, no data flow needed.
+rules:
+  - id: js.eval-dynamic
+    title: eval with a non-literal argument
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-95
+    message: eval runs a computed string as code.
+    remediation: Avoid eval; use JSON.parse for data or a lookup table for dispatch.
+    patterns:
+      - pattern: eval($X)
+      - pattern-not: eval("...")
+
+  - id: js.new-function
+    title: Function constructor
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-95
+    message: new Function compiles a string into code, like eval.
+    patterns:
+      - pattern-either:
+          - pattern: new Function(...)
+          - pattern: Function(...)
+      - pattern-not: new Function("...")
+
+  - id: js.child-process-shell
+    title: Shell command built from a variable
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-78
+    message: exec runs its argument through /bin/sh; a computed command string is injection-prone.
+    remediation: Use execFile or spawn with an argument array.
+    patterns:
+      - pattern-either:
+          - pattern: child_process.exec($CMD, ...)
+          - pattern: child_process.execSync($CMD, ...)
+      - pattern-not: child_process.exec("...", ...)
+      - pattern-not: child_process.execSync("...", ...)
+
+  - id: js.spawn-shell-true
+    title: spawn with shell enabled
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-78
+    message: "shell: true makes spawn interpret its arguments with /bin/sh."
+    pattern-either:
+      - pattern: 'child_process.spawn($CMD, $ARGS, {..., shell: true, ...})'
+      - pattern: 'child_process.spawnSync($CMD, $ARGS, {..., shell: true, ...})'
+
+  - id: js.weak-hash
+    title: Weak hash algorithm
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-328
+    owasp: A02:2021
+    message: MD5 and SHA-1 are broken for security uses.
+    remediation: Use SHA-256 or better; for passwords use bcrypt, scrypt or argon2.
+    patterns:
+      - pattern: crypto.createHash($ALG)
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: (?i)^['"`](md5|md4|sha1|sha-1|ripemd160)['"`]$
+
+  - id: js.weak-cipher
+    title: Weak or deprecated cipher
+    languages: [javascript]
+    severity: high
+    cwe: CWE-327
+    owasp: A02:2021
+    message: DES, RC4 and ECB mode do not protect confidentiality.
+    remediation: Use AES-256-GCM with a random IV.
+    patterns:
+      - pattern-either:
+          - pattern: crypto.createCipheriv($ALG, ...)
+          - pattern: crypto.createCipher($ALG, ...)
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: (?i)(des|rc4|rc2|blowfish|ecb)
+
+  - id: js.deprecated-create-cipher
+    title: crypto.createCipher without IV
+    languages: [javascript]
+    severity: high
+    cwe: CWE-329
+    message: createCipher derives the key and IV from a password with MD5 and no salt; it is removed in recent Node versions.
+    remediation: Use createCipheriv with a random IV.
+    pattern-either:
+      - pattern: crypto.createCipher(...)
+      - pattern: crypto.createDecipher(...)
+
+  - id: js.insecure-random
+    title: Math.random used for a security value
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-338
+    message: Math.random is predictable; do not use it for tokens, ids or secrets.
+    remediation: Use crypto.randomBytes or crypto.randomUUID.
+    patterns:
+      - pattern: $V = Math.random()
+      - metavariable-regex:
+          metavariable: $V
+          regex: (?i)(token|secret|password|key|nonce|salt|otp|session)
+
+  - id: js.jwt-none-algorithm
+    title: JWT verification accepts "none"
+    languages: [javascript]
+    severity: critical
+    cwe: CWE-347
+    message: Allowing the none algorithm lets anyone forge tokens.
+    pattern-either:
+      - pattern: 'jwt.verify($T, $K, {..., algorithms: [..., "none", ...], ...})'
+      - pattern: 'jwt.sign($P, $K, {..., algorithm: "none", ...})'
+
+  - id: js.jwt-decode-without-verify
+    title: JWT decoded without verification
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-345
+    message: jwt.decode does not check the signature; do not trust its claims.
+    remediation: Use jwt.verify with an explicit algorithms list.
+    pattern: jwt.decode(...)
+
+  - id: js.jwt-hardcoded-secret
+    title: Hard-coded JWT secret
+    languages: [javascript]
+    severity: high
+    cwe: CWE-798
+    message: The signing secret is in source code.
+    remediation: Load the secret from the environment or a secret manager.
+    pattern-either:
+      - pattern: jwt.sign($P, "...", ...)
+      - pattern: jwt.verify($T, "...", ...)
+
+  - id: js.tls-reject-unauthorized
+    title: TLS certificate validation disabled
+    languages: [javascript]
+    severity: high
+    cwe: CWE-295
+    message: rejectUnauthorized false accepts any certificate, enabling man-in-the-middle attacks.
+    pattern-either:
+      - pattern: 'new https.Agent({..., rejectUnauthorized: false, ...})'
+      - pattern: 'https.request({..., rejectUnauthorized: false, ...}, ...)'
+      - pattern: 'tls.connect({..., rejectUnauthorized: false, ...}, ...)'
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+
+  - id: js.cookie-insecure
+    title: Cookie without httpOnly or secure
+    languages: [javascript]
+    severity: low
+    cwe: CWE-614
+    message: Session cookies should set httpOnly and secure.
+    pattern-either:
+      - pattern: 'res.cookie($N, $V, {..., httpOnly: false, ...})'
+      - pattern: 'res.cookie($N, $V, {..., secure: false, ...})'
+
+  - id: js.cors-wildcard-credentials
+    title: CORS allows any origin
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-942
+    message: Reflecting every origin lets any site read authenticated responses.
+    pattern-either:
+      - pattern: 'cors({..., origin: true, ...})'
+      - pattern: 'cors({..., origin: "*", ...})'
+      - pattern: res.setHeader("Access-Control-Allow-Origin", "*")
+      - pattern: res.header("Access-Control-Allow-Origin", "*")
+
+  - id: js.express-no-helmet-xpoweredby
+    title: X-Powered-By header enabled
+    languages: [javascript]
+    severity: info
+    cwe: CWE-200
+    message: Express advertises itself; disable x-powered-by or use helmet.
+    pattern: app.enable("x-powered-by")
+
+  - id: js.session-hardcoded-secret
+    title: Hard-coded session secret
+    languages: [javascript]
+    severity: high
+    cwe: CWE-798
+    message: The express-session secret is in source code.
+    pattern: 'session({..., secret: "...", ...})'
+
+  - id: js.dangerously-set-inner-html
+    title: dangerouslySetInnerHTML
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-79
+    message: Rendering raw HTML bypasses React's escaping.
+    remediation: Sanitise with DOMPurify first, or render text.
+    patterns:
+      - pattern: '{__html: $X}'
+      - pattern-not: '{__html: DOMPurify.sanitize(...)}'
+
+  - id: js.inner-html-assignment
+    title: innerHTML assigned a variable
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-79
+    message: Assigning computed HTML to innerHTML can execute scripts.
+    remediation: Use textContent, or sanitise with DOMPurify.
+    patterns:
+      - pattern-either:
+          - pattern: $EL.innerHTML = $X
+          - pattern: $EL.outerHTML = $X
+      - pattern-not: $EL.innerHTML = "..."
+      - pattern-not: $EL.innerHTML = DOMPurify.sanitize(...)
+
+  - id: js.postmessage-wildcard
+    title: postMessage to any origin
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-345
+    message: postMessage with "*" sends data to whatever page is in the frame.
+    pattern: $W.postMessage($MSG, "*")
+
+  - id: js.unsafe-yaml-load
+    title: js-yaml load with an unsafe schema
+    languages: [javascript]
+    severity: high
+    cwe: CWE-502
+    message: The DEFAULT_FULL / unsafe schema can construct functions.
+    pattern-either:
+      - pattern: 'yaml.load($X, {..., schema: yaml.DEFAULT_FULL_SCHEMA, ...})'
+      - pattern: yaml.unsafeLoad(...)
+
+  - id: js.buffer-noassert
+    title: Deprecated Buffer constructor
+    languages: [javascript]
+    severity: low
+    cwe: CWE-665
+    message: new Buffer(n) can expose uninitialised memory; it is deprecated.
+    remediation: Use Buffer.alloc or Buffer.from.
+    pattern: new Buffer(...)
+
+  - id: js.hardcoded-credentials
+    title: Hard-coded password
+    languages: [javascript]
+    severity: high
+    cwe: CWE-798
+    message: A password is assigned a string literal.
+    patterns:
+      - pattern-either:
+          - pattern: $K = "..."
+          - pattern: '{..., $K: "...", ...}'
+      - metavariable-regex:
+          metavariable: $K
+          regex: (?i)^(password|passwd|pwd|db_?password)$
+
+  - id: js.sql-template-concat
+    title: SQL built with a template literal
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-89
+    message: Interpolating values into SQL text is injection-prone even when the value looks safe.
+    remediation: Use placeholders.
+    patterns:
+      - pattern: $DB.query($Q, ...)
+      - metavariable-regex:
+          metavariable: $Q
+          regex: (?is)^`\s*(select|insert|update|delete)\b.*\$\{
+
+  - id: js.prototype-pollution-merge
+    title: Prototype pollution via bracket assignment
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-1321
+    message: Assigning obj[a][b] = v with keys from input can set __proto__ properties.
+    remediation: Reject __proto__, constructor and prototype keys, or use Map / Object.create(null).
+    patterns:
+      - pattern: $O[$A][$B] = $V
+      - pattern-inside: |
+          for (const $A in $SRC) { ... }
+
+  - id: js.vm-sandbox
+    title: Node vm used as a sandbox
+    languages: [javascript]
+    severity: medium
+    cwe: CWE-265
+    message: The vm module is not a security boundary; code can escape it.
+    pattern-either:
+      - pattern: vm.runInNewContext(...)
+      - pattern: vm.runInContext(...)
+
+  - id: js.unsafe-regexp-construct
+    title: RegExp built from a variable
+    languages: [javascript]
+    severity: low
+    cwe: CWE-1333
+    message: A computed regular expression may be catastrophic (ReDoS) if it comes from input.
+    patterns:
+      - pattern: new RegExp($X, ...)
+      - pattern-not: new RegExp("...", ...)

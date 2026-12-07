@@ -67,6 +67,29 @@ type Result struct {
 	Message             Message           `json:"message"`
 	Locations           []Location        `json:"locations"`
 	PartialFingerprints map[string]string `json:"partialFingerprints,omitempty"`
+	CodeFlows           []CodeFlow        `json:"codeFlows,omitempty"`
+}
+
+// CodeFlow is a data-flow path (SAST taint findings).
+type CodeFlow struct {
+	ThreadFlows []ThreadFlow `json:"threadFlows"`
+}
+
+// ThreadFlow is an ordered list of locations.
+type ThreadFlow struct {
+	Locations []ThreadFlowLocation `json:"locations"`
+}
+
+// ThreadFlowLocation is one step of a flow.
+type ThreadFlowLocation struct {
+	Location FlowLocation `json:"location"`
+	Kinds    []string     `json:"kinds,omitempty"`
+}
+
+// FlowLocation is a Location with a message describing the step.
+type FlowLocation struct {
+	PhysicalLocation PhysicalLocation `json:"physicalLocation"`
+	Message          *Message         `json:"message,omitempty"`
 }
 
 // Location points at a region of a file.
@@ -87,8 +110,9 @@ type ArtifactLocation struct {
 
 // Region is a 1-based line range.
 type Region struct {
-	StartLine int `json:"startLine"`
-	EndLine   int `json:"endLine,omitempty"`
+	StartLine   int `json:"startLine"`
+	EndLine     int `json:"endLine,omitempty"`
+	StartColumn int `json:"startColumn,omitempty"`
 }
 
 // Level maps a Cerberus severity to a SARIF level.
@@ -166,12 +190,43 @@ func Build(toolName, version string, fs []finding.Finding) Log {
 		if f.Fingerprint != "" {
 			res.PartialFingerprints = map[string]string{"cerberus/v1": f.Fingerprint}
 		}
+		if len(f.Trace) > 0 {
+			tf := ThreadFlow{}
+			for _, st := range f.Trace {
+				tf.Locations = append(tf.Locations, ThreadFlowLocation{
+					Location: FlowLocation{
+						PhysicalLocation: PhysicalLocation{
+							ArtifactLocation: ArtifactLocation{URI: st.File},
+							Region:           &Region{StartLine: max(st.Line, 1), StartColumn: st.Col},
+						},
+						Message: &Message{Text: st.Kind + ": " + st.Snippet},
+					},
+					Kinds: flowKinds(st.Kind),
+				})
+			}
+			res.CodeFlows = []CodeFlow{{ThreadFlows: []ThreadFlow{tf}}}
+		}
 		results = append(results, res)
 	}
 	return Log{Schema: Schema, Version: "2.1.0", Runs: []Run{{
 		Tool:    Tool{Driver: Driver{Name: toolName, Version: version, InformationURI: "https://github.com/Monster-yk/cerberus", Rules: rules}},
 		Results: results,
 	}}}
+}
+
+// flowKinds maps trace step kinds to SARIF threadFlowLocation kinds.
+func flowKinds(k string) []string {
+	switch k {
+	case "source":
+		return []string{"taint", "source"}
+	case "sink":
+		return []string{"taint", "sink"}
+	case "call":
+		return []string{"call"}
+	case "return":
+		return []string{"return"}
+	}
+	return []string{"acquire"}
 }
 
 func tags(f finding.Finding) []string {

@@ -23,7 +23,11 @@ COPY --from=web /web/dist ./web/dist
 
 # Which binary under cmd/ to build (api, ingest, worker, ...).
 ARG SERVICE=api
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
+# The SAST parser (tree-sitter) is C, so cgo is on. Link fully static so the
+# binary still runs on distroless/static: netgo and osusergo keep glibc's
+# NSS (DNS, user lookup) out of the link.
+RUN CGO_ENABLED=1 GOOS=linux go build -trimpath -tags netgo,osusergo \
+    -ldflags='-s -w -linkmode external -extldflags "-static"' \
     -o /out/app ./cmd/${SERVICE}
 
 # ---- final stage: no shell, no package manager, non-root ----

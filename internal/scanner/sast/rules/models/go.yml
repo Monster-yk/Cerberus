@@ -1,0 +1,109 @@
+# Taint model for Go (net/http, gin, echo, fiber, database/sql, os/exec).
+# Parameter names are normalised by the alias pass: *http.Request -> r,
+# http.ResponseWriter -> w, gin/echo/fiber contexts -> c, *sql.DB -> db.
+language: go
+
+sources:
+  - label: http
+    pattern-either:
+      - pattern: r.URL.Query()
+      - pattern: r.URL.Query().Get(...)
+      - pattern: r.URL.Path
+      - pattern: r.URL.RawQuery
+      - pattern: r.FormValue(...)
+      - pattern: r.PostFormValue(...)
+      - pattern: r.Form
+      - pattern: r.PostForm
+      - pattern: r.Header.Get(...)
+      - pattern: r.Body
+      - pattern: r.Cookie(...)
+      - pattern: r.PathValue(...)
+      - pattern: r.Referer()
+      - pattern: c.Query(...)
+      - pattern: c.Param(...)
+      - pattern: c.PostForm(...)
+      - pattern: c.QueryParam(...)
+      - pattern: c.FormValue(...)
+      - pattern: c.GetHeader(...)
+      - pattern: c.Params(...)
+      - pattern: c.DefaultQuery(...)
+      - pattern: mux.Vars(...)
+      - pattern: chi.URLParam(...)
+  - label: env
+    pattern-either:
+      - pattern: os.Args
+
+sinks:
+  - kind: sql
+    pattern-either:
+      - pattern: db.Query($SINK, ...)
+      - pattern: db.QueryRow($SINK, ...)
+      - pattern: db.Exec($SINK, ...)
+      - pattern: db.QueryContext($CTX, $SINK, ...)
+      - pattern: db.QueryRowContext($CTX, $SINK, ...)
+      - pattern: db.ExecContext($CTX, $SINK, ...)
+      - pattern: db.Prepare($SINK)
+      - pattern: $TX.Query($SINK, ...)
+      - pattern: $TX.Exec($SINK, ...)
+      - pattern: $DB.Raw($SINK, ...)
+  - kind: cmd
+    pattern-either:
+      - pattern: exec.Command($SINK, ...)
+      - pattern: exec.Command($BIN, ..., $SINK)
+      - pattern: exec.CommandContext($CTX, $SINK, ...)
+      - pattern: exec.CommandContext($CTX, $BIN, ..., $SINK)
+      - pattern: syscall.Exec($SINK, ...)
+  - kind: path
+    pattern-either:
+      - pattern: os.Open($SINK)
+      - pattern: os.OpenFile($SINK, ...)
+      - pattern: os.ReadFile($SINK)
+      - pattern: os.WriteFile($SINK, ...)
+      - pattern: os.Create($SINK)
+      - pattern: os.Remove($SINK)
+      - pattern: os.RemoveAll($SINK)
+      - pattern: http.ServeFile(w, r, $SINK)
+      - pattern: c.File($SINK)
+  - kind: ssrf
+    pattern-either:
+      - pattern: http.Get($SINK)
+      - pattern: http.Post($SINK, ...)
+      - pattern: http.Head($SINK)
+      - pattern: http.NewRequest($M, $SINK, ...)
+      - pattern: http.NewRequestWithContext($CTX, $M, $SINK, ...)
+  - kind: redirect
+    pattern-either:
+      - pattern: http.Redirect(w, r, $SINK, ...)
+      - pattern: c.Redirect($CODE, $SINK)
+  - kind: xss
+    pattern-either:
+      - pattern: w.Write($SINK)
+      - pattern: fmt.Fprintf(w, $SINK, ...)
+      - pattern: fmt.Fprint(w, $SINK)
+      - pattern: io.WriteString(w, $SINK)
+      - pattern: c.String($CODE, $SINK, ...)
+      - pattern: c.Data($CODE, $CT, $SINK)
+  - kind: template
+    patterns:
+      - pattern: $T.Parse($SINK)
+      - metavariable-regex:
+          metavariable: $T
+          regex: (?i)(tmpl|tpl|template|^t$)
+
+sanitizers:
+  - pattern-either:
+      - pattern: strconv.Atoi(...)
+      - pattern: strconv.ParseInt(...)
+      - pattern: strconv.ParseBool(...)
+      - pattern: uuid.Parse(...)
+  - kinds: [xss]
+    pattern-either:
+      - pattern: html.EscapeString(...)
+      - pattern: template.HTMLEscapeString(...)
+      - pattern: url.QueryEscape(...)
+  - kinds: [path]
+    pattern-either:
+      - pattern: filepath.Base(...)
+  - kinds: [sql]
+    pattern-either:
+      - pattern: pq.QuoteIdentifier(...)

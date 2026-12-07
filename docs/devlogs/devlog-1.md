@@ -52,3 +52,10 @@
 - Learned: an SSE handler fights the server's `WriteTimeout`; `http.ResponseController.SetWriteDeadline` per event fixes it without loosening the timeout for everything else.
 - Learned: the libraries moved (TanStack Table v9 registers features explicitly; MSW 3 renamed options). Reading the types in `node_modules` beat guessing.
 - Pending: Lighthouse and axe runs, screenshots and the demo GIF (they need a browser against the running stack); running the Playwright suite (CI only, no local Postgres).
+
+## 2026-12-07 — Phase 7 checkpoint
+
+- Built: steps 356-420: tree-sitter AST layer, Semgrep-style pattern matcher with alias resolution, CFG + dataflow solver, inter-procedural cross-file taint with traces, 57 rules with annotated tests, the `sast` scanner, CLI commands, SARIF codeFlows, stored traces and a data-flow panel.
+- Learned: the `ok:` test cases are worth more than the `ruleid:` ones. They found `uuid.Parse` matching a template sink, quote styles breaking string equality, and `pattern-either` dropping alternative bindings for the same node.
+- Learned: profile again. Walking the whole tree for every pattern dominated; a by-kind index plus cached pattern metadata and parallel model evaluation gave 3.8x.
+- Pending: heap/field-sensitive taint, following callbacks, a public playground endpoint, and comparing against Semgrep OSS on a benchmark corpus.

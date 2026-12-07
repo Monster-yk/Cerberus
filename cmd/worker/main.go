@@ -15,6 +15,8 @@ import (
 	"github.com/Monster-yk/cerberus/internal/queue"
 	"github.com/Monster-yk/cerberus/internal/scanner"
 	"github.com/Monster-yk/cerberus/internal/scanner/fake"
+	"github.com/Monster-yk/cerberus/internal/scanner/sast"
+	"github.com/Monster-yk/cerberus/internal/scanner/sast/rules"
 	"github.com/Monster-yk/cerberus/internal/scanner/secrets"
 	"github.com/Monster-yk/cerberus/internal/store"
 	"github.com/Monster-yk/cerberus/internal/worker"
@@ -61,7 +63,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	reg := registry(app.DepsScanner(cfg, st, blobs, log))
+	reg := registry(app.DepsScanner(cfg, st, blobs, log), sast.New(rules.MustBuiltin(), sast.Options{Logger: log}))
 	w := &worker.Worker{
 		Store:       st,
 		Fetcher:     worker.GitHubFetcher{Client: gh, MaxBytes: cfg.MaxRepoBytes, Limits: archive.DefaultLimits},

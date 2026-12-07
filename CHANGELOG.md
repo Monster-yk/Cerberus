@@ -6,6 +6,32 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
+Phase 7 checkpoint: static analysis (SAST).
+
+### Added
+- SAST scanner (`sast`) for JavaScript, TypeScript/TSX and Go built on
+  tree-sitter, with per-file size, depth and time limits and panic recovery.
+- Semgrep-style patterns (metavariables, ellipsis, alias resolution through
+  `require`/imports) and combinators (either, all, not, inside, not-inside,
+  metavariable-regex).
+- Inter-procedural, cross-file taint analysis: CFG IR, generic dataflow
+  solver, function summaries to a fixpoint, sanitizers per sink kind, and
+  source-to-sink traces.
+- 57 built-in rules (31 JavaScript/TypeScript, 26 Go) with strict YAML
+  validation and annotated tests; taint models for Express/Koa/DOM and
+  net/http/gin/echo/fiber.
+- CLI: `cerberus scan code`, `cerberus rules list`, `cerberus rules test`.
+- SARIF `codeFlows` for data-flow findings; traces stored on findings
+  (migration 00005) and shown as a "Data flow" panel in the dashboard.
+- `cerberus-ignore[: rule-ids]` inline suppressions.
+- Docs: SAST design, rule authoring guide, ADR 0004, blog post 03.
+
+### Changed
+- Binaries are built with cgo and linked statically (`netgo,osusergo`).
+- `SCANNERS` defaults to `secrets,deps,sast`.
+
 ## [0.5.0] - 2026-12-07
 
 Phase 6 checkpoint: dashboard, authentication and triage.

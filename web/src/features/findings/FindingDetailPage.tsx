@@ -31,6 +31,52 @@ export function CodeSnippet({ code, firstLine }: { code: string; firstLine: numb
   )
 }
 
+type TraceStep = NonNullable<Finding['trace']>[number]
+
+const stepLabel: Record<TraceStep['kind'], string> = {
+  source: 'Source',
+  assign: 'Flows into',
+  call: 'Passed to',
+  return: 'Returned',
+  sink: 'Sink',
+}
+
+/**
+ * DataFlow shows a taint trace as an ordered list from source to sink.
+ * Snippets are untrusted text and rendered as text only.
+ */
+export function DataFlow({ trace }: { trace: TraceStep[] }) {
+  return (
+    <ol className="space-y-2" aria-label="Data flow">
+      {trace.map((s, i) => (
+        <li key={i} className="flex gap-3">
+          <span
+            aria-hidden
+            className={`mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+              s.kind === 'source'
+                ? 'bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-100'
+                : s.kind === 'sink'
+                  ? 'bg-red-100 text-red-900 dark:bg-red-900 dark:text-red-100'
+                  : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
+            }`}
+          >
+            {i + 1}
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs text-slate-500">
+              <span className="font-medium text-slate-700 dark:text-slate-300">{stepLabel[s.kind] ?? s.kind}</span>{' '}
+              <span className="font-mono">
+                {s.file}:{s.line}
+              </span>
+            </p>
+            <code className="block overflow-x-auto rounded bg-slate-100 px-2 py-1 text-sm whitespace-pre dark:bg-slate-900">{s.snippet}</code>
+          </div>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 export function cweURL(cwe: string): string | null {
   const m = /^CWE-(\d+)$/i.exec(cwe.trim())
   return m ? `https://cwe.mitre.org/data/definitions/${m[1]}.html` : null
@@ -115,6 +161,11 @@ export default function FindingDetailPage() {
             {x.snippet ? <CodeSnippet code={x.snippet} firstLine={Math.max(1, x.line)} /> : <p className="text-sm text-slate-500">No snippet.</p>}
             {x.message && <p className="mt-3 text-sm whitespace-pre-wrap">{x.message}</p>}
           </Card>
+          {x.trace && x.trace.length > 0 && (
+            <Card title="Data flow">
+              <DataFlow trace={x.trace} />
+            </Card>
+          )}
           {x.remediation && (
             <Card title="How to fix">
               <p className="text-sm whitespace-pre-wrap">{x.remediation}</p>

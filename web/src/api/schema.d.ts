@@ -1245,6 +1245,16 @@ export interface components {
             on_changed_line: boolean;
             /** Format: date-time */
             created_at: string;
+            /** @description Source-to-sink data-flow path (SAST taint findings, detail endpoint only). Snippets are untrusted text. */
+            trace?: components["schemas"]["TraceStep"][];
+        };
+        TraceStep: {
+            file: string;
+            line: number;
+            col?: number;
+            /** @enum {string} */
+            kind: "source" | "assign" | "call" | "return" | "sink";
+            snippet: string;
         };
         FindingPage: {
             items: components["schemas"]["Finding"][];

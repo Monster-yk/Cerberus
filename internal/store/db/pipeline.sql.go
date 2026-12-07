@@ -267,6 +267,7 @@ type InsertFindingsParams struct {
 	Remediation  string
 	Cwe          string
 	Fingerprint  string
+	Trace        []byte
 }
 
 const latestBaselineScan = `-- name: LatestBaselineScan :one
@@ -302,7 +303,7 @@ func (q *Queries) LatestBaselineScan(ctx context.Context, repositoryID uuid.UUID
 }
 
 const listScanFindings = `-- name: ListScanFindings :many
-SELECT id, org_id, scan_id, repository_id, scanner, rule_id, severity, title, file_path, line, fingerprint, status, created_at, updated_at, end_line, snippet, message, remediation, cwe, job_id, is_new, on_changed_line FROM findings WHERE scan_id = $1
+SELECT id, org_id, scan_id, repository_id, scanner, rule_id, severity, title, file_path, line, fingerprint, status, created_at, updated_at, end_line, snippet, message, remediation, cwe, job_id, is_new, on_changed_line, trace FROM findings WHERE scan_id = $1
 ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
          file_path, line
 `
@@ -339,6 +340,7 @@ func (q *Queries) ListScanFindings(ctx context.Context, scanID uuid.UUID) ([]Fin
 			&i.JobID,
 			&i.IsNew,
 			&i.OnChangedLine,
+			&i.Trace,
 		); err != nil {
 			return nil, err
 		}
