@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vulndb
+  namespace: cerberus
+  labels: { app.kubernetes.io/name: cerberus, app.kubernetes.io/component: vulndb }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: cerberus, app.kubernetes.io/component: vulndb }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: cerberus, app.kubernetes.io/component: vulndb }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9464" }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+      - name: vulndb
+        image: ghcr.io/monster-yk/cerberus-vulndb:1.0.0
+        envFrom:
+          - configMapRef: { name: cerberus-config }
+          - secretRef: { name: cerberus-secrets }
+        ports:
+          - { name: metrics, containerPort: 9464 }
+        readinessProbe:
+          httpGet: { path: /healthz, port: metrics }
+          periodSeconds: 10
+        livenessProbe:
+          httpGet: { path: /healthz, port: metrics }
+          periodSeconds: 20
+          failureThreshold: 3
+        resources:
+          requests: { cpu: 100m, memory: 64Mi }
+          limits: { cpu: 1, memory: 1Gi }
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: { drop: [ALL] }
+        volumeMounts:
+          - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 2Gi }

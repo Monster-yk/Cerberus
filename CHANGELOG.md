@@ -6,6 +6,33 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-08
+
+Phase 10: production readiness.
+
+### Added
+- OpenTelemetry tracing: otelhttp on api and ingest, otelpgx (no query
+  arguments), producer/consumer spans with W3C context in NATS headers, and
+  `outbox.trace_parent` so one trace runs from webhook to notifier.
+- Prometheus metrics on an internal `METRICS_ADDR` (default `:9464`): API
+  latency by route, job duration and outcomes, queue backlog, retries,
+  dead letters, findings, sandbox timeouts, webhooks.
+- Observability overlay for compose: OTel collector, Tempo, Prometheus,
+  Loki with Alloy, and Grafana with linked data sources, an overview
+  dashboard, and alert rules with promtool unit tests.
+- Kubernetes manifests (restricted Pod Security, NetworkPolicies) and a
+  Helm chart (migration hook, worker HPA on CPU or queue depth, optional
+  in-cluster Postgres and NATS).
+- Backup, restore and migration rollback drill scripts.
+- GoReleaser and a release workflow: cross-platform CLI, GHCR images,
+  keyless cosign signatures, SBOMs, and build provenance attestations.
+- SECURITY.md, a STRIDE review, k6 load tests, a rewritten README, and an
+  MkDocs site published to GitHub Pages.
+
+### Fixed
+- The IaC scanner no longer treats `dockerfile.*` source files as
+  Dockerfiles, and no longer asks Jobs for probes.
+
 ## [0.8.0] - 2026-12-08
 
 Phase 9 checkpoint: beyond source code.

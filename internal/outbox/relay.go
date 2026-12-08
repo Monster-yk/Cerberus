@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Monster-yk/cerberus/internal/store"
+	"github.com/Monster-yk/cerberus/internal/telemetry"
 )
 
 // Store is the outbox persistence the relay needs.
@@ -82,8 +83,12 @@ func (r *Relay) Once(ctx context.Context) (int, error) {
 		batch = 100
 	}
 	return r.Store.RelayOutbox(ctx, batch, func(m store.OutboxMessage) error {
-		pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		pctx, cancel := context.WithTimeout(telemetry.WithTraceParent(ctx, m.TraceParent), 5*time.Second)
 		defer cancel()
-		return r.Publisher.PublishRaw(pctx, m.Subject, m.MsgID, m.Payload)
+		if err := r.Publisher.PublishRaw(pctx, m.Subject, m.MsgID, m.Payload); err != nil {
+			return err
+		}
+		telemetry.OutboxPublished.Inc()
+		return nil
 	})
 }

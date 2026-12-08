@@ -119,6 +119,16 @@ type FindingTriage struct {
 	FixedAt      *time.Time
 }
 
+type FixPullRequest struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	FindingID uuid.UUID
+	Number    int32
+	Url       string
+	CreatedBy *uuid.UUID
+	CreatedAt time.Time
+}
+
 type Installation struct {
 	ID           int64
 	OrgID        uuid.UUID
@@ -148,6 +158,13 @@ type KevEntry struct {
 	DateAdded  pgtype.Date
 	DueDate    pgtype.Date
 	Ransomware bool
+}
+
+type LlmExplanation struct {
+	OrgID     uuid.UUID
+	CacheKey  string
+	Body      []byte
+	CreatedAt time.Time
 }
 
 type Membership struct {
@@ -192,6 +209,7 @@ type Outbox struct {
 	Attempts    int32
 	CreatedAt   time.Time
 	PublishedAt *time.Time
+	TraceParent string
 }
 
 type Policy struct {

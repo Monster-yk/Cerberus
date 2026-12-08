@@ -1,72 +1,129 @@
 # Cerberus
 
-Cerberus is a free, open-source DevSecOps platform: it watches GitHub pull requests and scans them for leaked **secrets**, vulnerable **dependencies** (SCA) and insecure **code** (SAST), then reports back on the PR and in a dashboard.
+**Self-hosted application security for GitHub. Every pull request gets checked
+for leaked secrets, vulnerable dependencies, insecure code and risky
+infrastructure, with results on the PR and in a dashboard.**
 
-> **Status:** v0.1.0, the Phase 2 checkpoint. The REST API, PostgreSQL storage and dev environment are done. Webhooks, the scan queue and the scanners come next.
+<!-- Demo GIF: docs/assets/demo.gif (record with the compose stack; see docs/demo-script.md) -->
 
-## Quick start
+- **Secrets**: 16 rules using Aho-Corasick prefiltering, entropy checks and live
+  validation for GitHub tokens. About 286 MB/s on one core.
+- **Dependencies (SCA)**: 8 lockfile formats, an offline OSV mirror with EPSS and
+  CISA KEV, fix versions, licence policy, typosquat detection, VEX and
+  CycloneDX SBOMs. **Reachability** for Go and npm marks a vulnerable
+  function as *called*, *imported* or *not imported*.
+- **SAST**: a tree-sitter engine with Semgrep-style patterns and cross-file
+  taint tracking. 57 rules for JavaScript, TypeScript and Go, with the
+  source-to-sink trace shown in SARIF and in the UI.
+- **IaC**: 37 rules for Terraform, Dockerfiles and Kubernetes, some of them
+  written in Rego.
+- **Container images**: Debian, Ubuntu and Alpine packages matched against
+  distro advisories, plus secrets hidden in image layers.
+- **DAST**: polite by design. It only scans hosts whose ownership is verified,
+  rate-limits itself and has a kill switch.
+- **Governance**: organisations with Postgres row-level security, RBAC,
+  quotas, OPA policies as code, risk scores with SLAs, an audit log and
+  reports.
+- **Assist**: local-LLM explanations (Ollama, with redaction) and autofix pull
+  requests for dependency bumps and one-line fixes.
+- **Operations**: OpenTelemetry traces from webhook to notifier, Prometheus
+  metrics, Grafana dashboards, alert rules, a Helm chart with autoscaling,
+  and signed releases.
 
-Requires Docker and Go (see `go.mod` for the version).
+## Run it in 2 minutes
 
 ```sh
-make dev          # start Postgres + API in Docker, run migrations, tail logs
+git clone https://github.com/Monster-yk/cerberus && cd cerberus
+docker compose -f deploy/compose/docker-compose.yml up -d --build
+open http://localhost:8080        # dashboard (AUTH_MODE=none for local use)
 ```
 
-Then, in another terminal:
+Add the observability stack with
+`-f deploy/observability/compose.yaml`, then open Grafana at http://localhost:3001.
+
+### Or just the CLI
 
 ```sh
-curl -s localhost:8080/healthz
-curl -s -X POST localhost:8080/v1/repositories \
-  -H 'Content-Type: application/json' \
-  -d '{"url":"https://github.com/acme/api"}'
-curl -s localhost:8080/v1/repositories
+go install github.com/Monster-yk/cerberus/cmd/cerberus@latest   # needs cgo for SAST
+
+cerberus scan secrets .
+cerberus scan deps --sbom sbom.cdx.json .
+cerberus scan code --format sarif --output code.sarif .
+cerberus scan iac .
+cerberus scan image alpine:3.19
+cerberus scan dast --active http://127.0.0.1:3000/    # only targets you own
 ```
 
-Interactive API docs: <http://localhost:8080/docs>
+Exit codes: 0 clean, 1 findings at or above `--fail-on`, 2 error.
 
-### Without Docker
+## Architecture
 
-Point `DATABASE_URL` at any Postgres 15+ database:
-
-```sh
-export DATABASE_URL='postgres://user:pass@localhost:5432/cerberus?sslmode=disable'
-go run ./cmd/migrate up
-go run ./cmd/api
+```mermaid
+flowchart LR
+  GH[GitHub] -- webhook --> ingest
+  ingest -- outbox --> NATS[(NATS JetStream)]
+  NATS --> scheduler --> NATS
+  NATS --> worker["worker<br/>secrets · deps · sast · iac"]
+  worker --> PG[(Postgres + RLS)]
+  worker -- completed --> NATS --> notifier -- check run + comment --> GH
+  api["api + dashboard"] --> PG
+  notifier -- gRPC --> api
+  vulndb -- OSV/EPSS/KEV --> PG
 ```
 
-## API
+Each service is a small Go binary in one image family. Messages go through
+a transactional outbox, so no event is lost between a commit and a publish.
+Scanners run with per-job deadlines inside a sandboxed workspace. See
+[docs/flow.md](docs/flow.md) and the [ADRs](docs/adr/).
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/healthz` | Liveness |
-| GET | `/readyz` | Readiness (pings Postgres) |
-| GET | `/v1/repositories` | List repositories (`?limit=&cursor=`) |
-| POST | `/v1/repositories` | Register a repository |
-| GET | `/v1/repositories/{id}` | Get a repository |
-| DELETE | `/v1/repositories/{id}` | Delete a repository |
-| GET | `/v1/repositories/{id}/scans` | List scans |
-| POST | `/v1/repositories/{id}/scans` | Queue a scan (supports `Idempotency-Key`) |
-| GET | `/v1/scans/{id}` | Get a scan |
+## Numbers
 
-The full contract is in [api/openapi.yaml](api/openapi.yaml). Errors are `application/problem+json`.
+| | |
+|---|---|
+| Secrets scanner | 286 MB/s on 1 core (synthetic); 197 MB/s over the Go standard library on 8 workers |
+| SCA | 5,000 packages matched and enriched in 0.28 s |
+| SAST | 50 files, all 57 rules with taint analysis, in 272 ms |
+| IaC | 37 rules over this repository in ~15 ms |
+
+Methodology is in [docs/benchmarks.md](docs/benchmarks.md). Load-test
+scripts (k6) are in [loadtest/](loadtest/).
+
+## Deploy
+
+- Docker Compose: [deploy/compose](deploy/compose)
+- Kubernetes: `kubectl apply -k deploy/k8s` (for kind/k3d; validated with kubeconform in CI)
+- Helm: `helm install cerberus deploy/helm/cerberus --set existingSecret=cerberus-secrets`
+- Backups: [scripts/backup.sh](scripts/backup.sh) and
+  [scripts/restore.sh](scripts/restore.sh)
+
+## Docs
+
+Start at [docs/index.md](docs/index.md), or serve the site locally with
+`pip install mkdocs-material && mkdocs serve`.
+
+- Scanners: [secrets](docs/secrets-scanner.md), [lockfiles](docs/lockfiles.md),
+  [SAST design](docs/sast-design.md), [writing rules](docs/rules.md),
+  [IaC](docs/iac.md), [images](docs/image-scanning.md),
+  [reachability](docs/reachability.md), [DAST ethics](docs/dast-ethics.md)
+- Platform: [configuration](docs/configuration.md), [auth](docs/auth.md),
+  [tenancy](docs/tenancy.md), [policy](docs/policy.md),
+  [risk model](docs/risk-model.md), [AI assist](docs/ai-assist.md),
+  [observability](docs/observability.md)
+- Security: [SECURITY.md](SECURITY.md), [threat model](docs/threat-model.md),
+  [STRIDE review](docs/security-review.md)
+- API: [OpenAPI spec](api/openapi.yaml), served at `/docs`
 
 ## Development
 
 ```sh
-make test         # all tests with -race (DB tests need Docker or CERBERUS_TEST_DATABASE_URL)
-make lint         # golangci-lint
-make fmt          # gofmt everything
-make sqlc         # regenerate internal/store/db after editing internal/store/queries
-make migrate      # apply migrations to the compose database
-make psql         # open psql in the Postgres container
-make help         # everything else
+make dev     # Postgres + API in Docker, migrations, logs
+make test    # go test -race ./... (DB tests need Docker or CERBERUS_TEST_DATABASE_URL)
+make lint    # golangci-lint
+cd web && npm ci && npm run dev    # dashboard with hot reload
 ```
 
-## Docs
+## Roadmap
 
-- [Architecture v0](docs/architecture-v0.md): layers, request flow, configuration
-- [Schema (ERD)](docs/erd.md)
-- [Security notes](docs/security-notes.md): OWASP API Top 10 mapping
-- [Auth notes](docs/auth-notes.md)
-- [ADR 0001: Modular monorepo](docs/adr/0001-modular-monorepo.md)
-- [Changelog](CHANGELOG.md)
+Call-graph reachability for Go, taint analysis for Python and Java, RPM-based
+images, Terraform plan scanning, and a hosted demo. See
+[CHANGELOG.md](CHANGELOG.md) for what has shipped.

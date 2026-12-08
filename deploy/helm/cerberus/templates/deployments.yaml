@@ -1,0 +1,93 @@
+{{- range $name, $c := .Values.components }}
+{{- $ctx := dict "root" $ "name" $name }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-{{ $name }}
+  labels:
+    {{- include "cerberus.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  {{- if not (and (eq $name "worker") $.Values.autoscaling.worker.enabled) }}
+  replicas: {{ $c.replicas }}
+  {{- end }}
+  selector:
+    matchLabels: {{- include "cerberus.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "cerberus.selector" $ctx | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9464"
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") $ | sha256sum }}
+    spec:
+      {{- include "cerberus.podSecurity" $ | nindent 6 }}
+      terminationGracePeriodSeconds: {{ if eq $name "worker" }}120{{ else }}30{{ end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "cerberus.image" $ctx }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          envFrom:
+            - configMapRef: { name: {{ $.Release.Name }}-config }
+            - secretRef: { name: {{ include "cerberus.secretName" $ }} }
+          {{- with $c.env }}
+          env:
+            {{- range $k, $v := . }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+            {{- if eq $name "notifier" }}
+            - { name: FINDINGS_ADDR, value: "{{ $.Release.Name }}-api:9090" }
+            {{- end }}
+          {{- else }}
+          {{- if eq $name "notifier" }}
+          env:
+            - { name: FINDINGS_ADDR, value: "{{ $.Release.Name }}-api:9090" }
+          {{- end }}
+          {{- end }}
+          ports:
+            {{- if $c.http }}
+            - { name: http, containerPort: 8080 }
+            {{- end }}
+            {{- if eq $name "api" }}
+            - { name: grpc, containerPort: 9090 }
+            {{- end }}
+            - { name: metrics, containerPort: 9464 }
+          readinessProbe:
+            httpGet: { path: {{ if $c.http }}/readyz{{ else }}/healthz{{ end }}, port: {{ if $c.http }}http{{ else }}metrics{{ end }} }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: {{ if $c.http }}http{{ else }}metrics{{ end }} }
+            periodSeconds: 20
+          resources: {{- toYaml $c.resources | nindent 12 }}
+          {{- include "cerberus.containerSecurity" $ | nindent 10 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            {{- if $c.githubKey }}
+            - { name: github-app, mountPath: /run/secrets, readOnly: true }
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: {{ $c.tmpSize | default "64Mi" }} }
+        {{- if $c.githubKey }}
+        - name: github-app
+          secret: { secretName: {{ $.Values.githubAppKeySecret }}, optional: true }
+        {{- end }}
+---
+{{- if or $c.http (eq $name "api") }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $.Release.Name }}-{{ $name }}
+  labels:
+    {{- include "cerberus.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  selector: {{- include "cerberus.selector" $ctx | nindent 4 }}
+  ports:
+    - { name: http, port: 80, targetPort: http }
+    {{- if eq $name "api" }}
+    - { name: grpc, port: 9090, targetPort: grpc }
+    {{- end }}
+---
+{{- end }}
+{{- end }}

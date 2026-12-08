@@ -77,3 +77,11 @@
 - Learned: the DAST test app caught the crawler following `/app/logout` because exclusions were prefix-only.
 - Pending: Juice Shop/DVWA runs (need Docker), a real Ollama model run, call-graph reachability for Go.
 
+## 2026-12-08 — Phase 10 checkpoint (v1.0.0)
+
+- Built: steps 481-500: traces across HTTP, Postgres and NATS, metrics and alerts, the Grafana stack, Kubernetes and Helm, backups, signed and attested releases, a STRIDE review, k6 scripts, the README and docs site.
+- Learned: the outbox breaks trace context. The relay publishes from a background loop, so the traceparent has to be saved with the row.
+- Learned: `chi.Walk` in the spec test needs the router itself, so otelhttp goes in as middleware, not as a wrapper.
+- Learned: run your own IaC scanner on your own manifests. It found a probe that could never work (`/bin/true` in distroless).
+- Pending (needs Docker or a cluster): promtool and kubeconform runs (in CI), kind install, Grafana screenshots, k6 numbers, the demo video, the v1.0.0 tag and the launch.
+

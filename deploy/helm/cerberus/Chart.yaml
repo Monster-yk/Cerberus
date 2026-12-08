@@ -1,0 +1,9 @@
+apiVersion: v2
+name: cerberus
+description: Self-hosted DevSecOps scanner (secrets, dependencies, SAST, IaC) for GitHub.
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+home: https://github.com/Monster-yk/cerberus
+sources: [https://github.com/Monster-yk/cerberus]
+keywords: [security, sast, sca, secrets, devsecops]

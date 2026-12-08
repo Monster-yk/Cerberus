@@ -1,0 +1,55 @@
+groups:
+  - name: cerberus
+    rules:
+      - alert: ScanFailureRateHigh
+        expr: |
+          sum(rate(cerberus_scan_jobs_total{outcome=~"failed|timeout"}[10m]))
+            / sum(rate(cerberus_scan_jobs_total[10m])) > 0.05
+          and sum(rate(cerberus_scan_jobs_total[10m])) > 0
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: More than 5% of scan jobs are failing
+          description: "{{ $value | humanizePercentage }} of scan jobs failed or timed out in the last 10 minutes."
+
+      - alert: QueueBacklogGrowing
+        expr: |
+          sum(cerberus_queue_pending_messages{consumer=~"worker-.*"}) > 50
+          and deriv(sum(cerberus_queue_pending_messages{consumer=~"worker-.*"})[15m:1m]) > 0
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: Scan jobs are queueing faster than workers finish them
+          description: "{{ $value }} jobs waiting and still growing; add workers (the HPA should) or check for a stuck scanner."
+
+      - alert: DeadLetters
+        expr: increase(cerberus_queue_dead_letters_total[30m]) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: Messages were dead-lettered on {{ $labels.subject }}
+          description: Inspect the scans.dead subject; these jobs will not be retried.
+
+      - alert: APIHighLatency
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(cerberus_http_request_duration_seconds_bucket{route!~"/v1/scans/\\{id\\}/stream"}[5m]))) > 1
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: API p95 latency above 1s
+          description: "p95 is {{ $value | humanizeDuration }}."
+
+      - alert: APIErrorRate
+        expr: |
+          sum(rate(cerberus_http_request_duration_seconds_count{code="5xx"}[5m]))
+            / sum(rate(cerberus_http_request_duration_seconds_count[5m])) > 0.02
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: More than 2% of API requests fail with 5xx
+
+      - alert: ServiceDown
+        expr: up{job="cerberus"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.service }} is not being scraped"

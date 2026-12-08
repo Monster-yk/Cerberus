@@ -171,6 +171,39 @@ jobs:
           mkdir -p deploy/compose/secrets && touch deploy/compose/secrets/github-app.pem
           docker compose -f deploy/compose/docker-compose.yml config --quiet
 
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - name: Alert rule unit tests (promtool)
+        run: docker run --rm -v "$PWD/deploy/observability/prometheus:/w" -w /w --entrypoint promtool prom/prometheus:v3.5.0 test rules alerts_test.yml
+      - name: Prometheus config is valid
+        run: docker run --rm -v "$PWD/deploy/observability/prometheus:/w" -w /w --entrypoint promtool prom/prometheus:v3.5.0 check config prometheus.yml
+      - name: Observability overlay is valid
+        run: |
+          mkdir -p deploy/compose/secrets && touch deploy/compose/secrets/github-app.pem
+          docker compose -f deploy/compose/docker-compose.yml -f deploy/observability/compose.yaml config --quiet
+      - uses: azure/setup-helm@v4
+      - name: Helm lint and render
+        run: |
+          helm lint deploy/helm/cerberus
+          helm template ci deploy/helm/cerberus --set autoscaling.worker.queueDepth.enabled=true > /tmp/helm.yaml
+          helm template ci deploy/helm/cerberus --set postgres.enabled=true --set nats.enabled=true >> /tmp/helm.yaml
+      - name: Validate manifests (kubeconform)
+        run: |
+          go install github.com/yannh/kubeconform/cmd/kubeconform@v0.7.0
+          kubectl kustomize deploy/k8s > /tmp/k8s.yaml
+          ~/go/bin/kubeconform -strict -summary /tmp/k8s.yaml /tmp/helm.yaml
+      - name: Our IaC scanner on the rendered chart
+        run: |
+          mkdir -p /tmp/rendered && cp /tmp/helm.yaml /tmp/rendered/chart.yaml
+          go run ./cmd/cerberus scan iac --fail-on medium /tmp/rendered
+          go run ./cmd/cerberus scan iac --fail-on medium deploy/k8s
+      - name: Backup and restore scripts are valid shell
+        run: shellcheck scripts/*.sh
+
   web:
     runs-on: ubuntu-latest
     defaults:

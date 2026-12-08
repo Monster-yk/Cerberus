@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: cerberus
+  labels: { app.kubernetes.io/name: cerberus, app.kubernetes.io/component: worker }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: cerberus, app.kubernetes.io/component: worker }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: cerberus, app.kubernetes.io/component: worker }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9464" }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+      - name: worker
+        image: ghcr.io/monster-yk/cerberus-worker:1.0.0
+        envFrom:
+          - configMapRef: { name: cerberus-config }
+          - secretRef: { name: cerberus-secrets }
+        env:
+          - { name: WORKER_CONCURRENCY, value: "4" }
+        ports:
+          - { name: metrics, containerPort: 9464 }
+        readinessProbe:
+          httpGet: { path: /healthz, port: metrics }
+          periodSeconds: 10
+        livenessProbe:
+          httpGet: { path: /healthz, port: metrics }
+          periodSeconds: 20
+          failureThreshold: 3
+        resources:
+          requests: { cpu: 100m, memory: 64Mi }
+          limits: { cpu: 2, memory: 2Gi }
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: { drop: [ALL] }
+        volumeMounts:
+          - { name: tmp, mountPath: /tmp }
+          - { name: github-app, mountPath: /run/secrets, readOnly: true }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 4Gi }
+        - name: github-app
+          secret: { secretName: cerberus-github-app, optional: true }

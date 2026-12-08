@@ -19,6 +19,7 @@ import (
 	"github.com/Monster-yk/cerberus/internal/logx"
 	"github.com/Monster-yk/cerberus/internal/queue"
 	"github.com/Monster-yk/cerberus/internal/store"
+	"github.com/Monster-yk/cerberus/internal/telemetry"
 )
 
 // Main runs fn with a cancellable context and exits non-zero on error.
@@ -34,12 +35,41 @@ func Main(name string, fn func(ctx context.Context, cfg config.Config, log *slog
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	shutdown := StartTelemetry(ctx, cfg, "cerberus-"+name, log)
+	defer shutdown()
+
 	if err := fn(ctx, cfg, log); err != nil && !errors.Is(err, context.Canceled) {
 		log.Error("exited with error", "err", err)
 		stop()
 		os.Exit(1)
 	}
 	log.Info("stopped")
+}
+
+// Version is set at build time (-ldflags "-X .../internal/app.Version=v1.2.3").
+var Version = "dev"
+
+// StartTelemetry sets up tracing and the internal /metrics listener. The
+// returned function flushes spans and stops the listener.
+func StartTelemetry(ctx context.Context, cfg config.Config, service string, log *slog.Logger) func() {
+	flush, err := telemetry.Setup(ctx, service, Version)
+	if err != nil {
+		log.Warn("tracing disabled", "err", err)
+		flush = func(context.Context) error { return nil }
+	}
+	var srv *http.Server
+	if cfg.MetricsAddr != "" {
+		srv = telemetry.Serve(cfg.MetricsAddr)
+		log.Info("metrics listening", "addr", cfg.MetricsAddr)
+	}
+	return func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = flush(sctx)
+		if srv != nil {
+			_ = srv.Shutdown(sctx)
+		}
+	}
 }
 
 // OpenDB connects the pool and, if configured, applies migrations.

@@ -1,0 +1,52 @@
+# GoReleaser v2: CLI binaries for Linux/macOS/Windows on every v* tag.
+# The CLI needs cgo (tree-sitter), so each target is built natively by the
+# release workflow's matrix (`goreleaser release --split`) and merged.
+version: 2
+project_name: cerberus
+
+before:
+  hooks:
+    - go mod download
+
+builds:
+  - id: cerberus
+    main: ./cmd/cerberus
+    binary: cerberus
+    env: [CGO_ENABLED=1]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X github.com/Monster-yk/cerberus/internal/cli.Version={{ .Version }} -X github.com/Monster-yk/cerberus/internal/app.Version={{ .Version }}
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    ignore:
+      - { goos: windows, goarch: arm64 }
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - { goos: windows, formats: [zip] }
+    files: [README.md, CHANGELOG.md]
+
+checksum:
+  name_template: checksums.txt
+
+sboms:
+  - artifacts: archive # syft: one SPDX SBOM per archive
+
+signs:
+  # Keyless cosign: the GitHub OIDC token proves which workflow signed.
+  - cmd: cosign
+    signature: "${artifact}.sig"
+    certificate: "${artifact}.pem"
+    args: ["sign-blob", "--yes", "--output-signature=${signature}", "--output-certificate=${certificate}", "${artifact}"]
+    artifacts: checksum
+
+changelog:
+  use: github
+  filters:
+    exclude: ["^docs:", "^test:"]
+
+release:
+  draft: false
+  prerelease: auto

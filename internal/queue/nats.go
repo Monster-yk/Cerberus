@@ -11,8 +11,12 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/Monster-yk/cerberus/internal/retry"
+	"github.com/Monster-yk/cerberus/internal/telemetry"
 )
 
 // Conn is a JetStream connection.
@@ -88,7 +92,15 @@ func (c *Conn) PublishRaw(ctx context.Context, subject, msgID string, data []byt
 	if msgID != "" {
 		opts = append(opts, jetstream.WithMsgID(msgID))
 	}
-	_, err := c.js.Publish(ctx, subject, data, opts...)
+	ctx, span := telemetry.Tracer().Start(ctx, "publish "+subject, trace.WithSpanKind(trace.SpanKindProducer),
+		trace.WithAttributes(attribute.String("messaging.system", "nats"), attribute.String("messaging.destination.name", subject)))
+	defer span.End()
+	msg := &nats.Msg{Subject: subject, Data: data, Header: nats.Header{}}
+	telemetry.Inject(ctx, msg.Header)
+	_, err := c.js.PublishMsg(ctx, msg, opts...)
+	if err != nil {
+		span.SetStatus(codes.Error, err.Error())
+	}
 	return err
 }
 
@@ -173,6 +185,26 @@ func (c *Conn) Consume(ctx context.Context, opts ConsumeOptions, h Handler) erro
 		consumers = append(consumers, bound{spec, cons})
 	}
 
+	// Export each consumer's backlog for autoscaling and alerts.
+	go func() {
+		t := time.NewTicker(10 * time.Second)
+		defer t.Stop()
+		for {
+			for _, b := range consumers {
+				ictx, cancel := context.WithTimeout(ctx, 3*time.Second)
+				if info, err := b.cons.Info(ictx); err == nil {
+					telemetry.QueuePending.WithLabelValues(b.spec.Durable).Set(float64(info.NumPending + uint64(info.NumAckPending)))
+				}
+				cancel()
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+
 	var wg sync.WaitGroup
 	for i := 0; i < opts.Concurrency; i++ {
 		wg.Add(1)
@@ -246,7 +278,20 @@ func (c *Conn) handle(ctx context.Context, spec ConsumerSpec, opts ConsumeOption
 		}
 	}()
 
-	herr := safeCall(hctx, h, Msg{Subject: m.Subject(), Data: m.Data(), Deliveries: deliveries})
+	// Continue the publisher's trace (webhook -> ingest -> scheduler -> worker -> notifier).
+	tctx := hctx // separate variable: the InProgress goroutine reads hctx
+	if hdr := m.Headers(); hdr != nil {
+		tctx = telemetry.Extract(tctx, hdr)
+	}
+	tctx, span := telemetry.Tracer().Start(tctx, "process "+m.Subject(), trace.WithSpanKind(trace.SpanKindConsumer),
+		trace.WithAttributes(attribute.String("messaging.system", "nats"), attribute.String("messaging.destination.name", m.Subject()),
+			attribute.String("messaging.consumer.group.name", spec.Durable), attribute.Int64("messaging.delivery", int64(deliveries))))
+	herr := safeCall(tctx, h, Msg{Subject: m.Subject(), Data: m.Data(), Deliveries: deliveries})
+	if herr != nil {
+		span.RecordError(herr)
+		span.SetStatus(codes.Error, herr.Error())
+	}
+	span.End()
 	cancel()
 
 	var delay *Delay
@@ -259,6 +304,7 @@ func (c *Conn) handle(ctx context.Context, spec ConsumerSpec, opts ConsumeOption
 		_ = m.NakWithDelay(delay.After)
 	case retry.IsPermanent(herr) || deliveries >= uint64(spec.MaxDeliver):
 		log.Error("message dead-lettered", "err", herr)
+		telemetry.DeadLetters.WithLabelValues(m.Subject()).Inc()
 		dl := DeadLetter{Subject: m.Subject(), Data: m.Data(), Error: herr.Error(), Deliveries: deliveries, FailedAt: time.Now().UTC()}
 		if err := c.Publish(context.WithoutCancel(ctx), SubjectDead, "", dl); err != nil {
 			log.Error("dead-letter publish failed", "err", err)
@@ -269,6 +315,7 @@ func (c *Conn) handle(ctx context.Context, spec ConsumerSpec, opts ConsumeOption
 	default:
 		d := opts.Backoff.Jittered(int(deliveries) - 1)
 		log.Warn("handler failed, will retry", "err", herr, "retry_in", d)
+		telemetry.JobRetries.WithLabelValues(m.Subject()).Inc()
 		_ = m.NakWithDelay(d)
 	}
 }

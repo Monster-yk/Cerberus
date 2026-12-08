@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/Monster-yk/cerberus/internal/app"
 	"github.com/Monster-yk/cerberus/internal/config"
@@ -15,6 +16,7 @@ import (
 	"github.com/Monster-yk/cerberus/internal/ingest"
 	"github.com/Monster-yk/cerberus/internal/outbox"
 	"github.com/Monster-yk/cerberus/internal/store"
+	"github.com/Monster-yk/cerberus/internal/telemetry"
 )
 
 func main() {
@@ -43,6 +45,9 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	go pruneDeliveries(ctx, st, log)
 
 	r := chi.NewRouter()
+	// The webhook span is the root of each scan's trace: webhook -> outbox ->
+	// scheduler -> worker -> notifier.
+	r.Use(otelhttp.NewMiddleware("webhook"), telemetry.HTTPMetrics)
 	r.Use(httpx.RequestID, httpx.WithLogger(log), httpx.RequestLogger, httpx.Recoverer)
 	r.NotFound(httpx.NotFound)
 	r.Get("/healthz", httpx.Healthz)

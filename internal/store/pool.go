@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/exaring/otelpgx"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -33,6 +34,9 @@ func NewPool(ctx context.Context, url string, opts PoolOptions) (*pgxpool.Pool, 
 	}
 	cfg.MaxConnIdleTime = 5 * time.Minute
 	cfg.HealthCheckPeriod = 30 * time.Second
+	// Spans for queries (statement text without arguments; values never
+	// leave the process).
+	cfg.ConnConfig.Tracer = otelpgx.NewTracer()
 	cfg.PrepareConn = scopeConn
 	cfg.BeforeClose = func(c *pgx.Conn) { connOrg.Delete(c) }
 

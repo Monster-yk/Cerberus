@@ -33,6 +33,7 @@ deny contains {"id": "iac.k8s.automount-sa-token", "msg": sprintf("%s/%s mounts 
 }
 
 deny contains {"id": "iac.k8s.no-probes", "msg": sprintf("container %q has no liveness or readiness probe", [c.name])} if {
+	not input.kind in {"Job", "CronJob"} # run-to-completion: probes do not apply
 	some c in containers
 	not c.livenessProbe
 	not c.readinessProbe

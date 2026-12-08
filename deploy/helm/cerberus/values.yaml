@@ -1,0 +1,84 @@
+# Default values for cerberus. Postgres and NATS are external by default;
+# set postgres.enabled / nats.enabled for a self-contained (dev) install.
+
+image:
+  registry: ghcr.io/monster-yk
+  tag: ""            # defaults to .Chart.AppVersion
+  pullPolicy: IfNotPresent
+
+# Name of an existing Secret with DATABASE_URL, INTERNAL_TOKEN,
+# GITHUB_APP_ID, GITHUB_WEBHOOK_SECRET, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET.
+# Leave empty to have the chart create one from `secrets` (dev only).
+existingSecret: ""
+secrets: {}
+# Secret holding github-app.pem (the GitHub App private key).
+githubAppKeySecret: cerberus-github-app
+
+config:
+  LOG_LEVEL: info
+  AUTH_MODE: github
+  PUBLIC_URL: https://cerberus.example.com
+  SCANNERS: secrets,deps,sast,iac
+  VULN_SOURCE: mirror
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""
+  LLM_PROVIDER: ""
+  AUTOFIX: "false"
+
+components:
+  api:
+    replicas: 2
+    http: true
+    resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: "1", memory: 512Mi } }
+    env: { GRPC_ADDR: ":9090" }
+  ingest:
+    replicas: 2
+    http: true
+    resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { cpu: 500m, memory: 256Mi } }
+  scheduler:
+    replicas: 1
+    resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { cpu: 500m, memory: 256Mi } }
+  worker:
+    replicas: 2
+    tmpSize: 4Gi
+    githubKey: true
+    resources: { requests: { cpu: 500m, memory: 512Mi }, limits: { cpu: "2", memory: 2Gi } }
+    env: { WORKER_CONCURRENCY: "4" }
+  notifier:
+    replicas: 1
+    githubKey: true
+    resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { cpu: 500m, memory: 256Mi } }
+  vulndb:
+    replicas: 1
+    tmpSize: 2Gi
+    resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { cpu: "1", memory: 1Gi } }
+
+# Workers scale on CPU, and (with prometheus-adapter exposing
+# cerberus_queue_pending_messages as a per-pod metric) on queue depth.
+autoscaling:
+  worker:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilization: 70
+    queueDepth:
+      enabled: false
+      targetPerPod: "10"
+
+ingress:
+  enabled: true
+  className: nginx
+  host: cerberus.example.com
+  tls: []   # - { secretName: cerberus-tls, hosts: [cerberus.example.com] }
+
+networkPolicy:
+  enabled: true
+  ingressNamespace: ingress-nginx
+
+postgres:
+  enabled: false
+  image: postgres:17.6-alpine
+  storage: 10Gi
+nats:
+  enabled: false
+  image: nats:2.11.6-alpine
+  storage: 5Gi

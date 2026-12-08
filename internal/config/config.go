@@ -55,6 +55,9 @@ type Config struct {
 	MinIOBucket      string
 	MinIOSecure      bool
 
+	// MetricsAddr serves Prometheus /metrics on an internal port ("" = off).
+	MetricsAddr string
+
 	// AI assistance and autofix (Phase 9).
 	LLMProvider string // "" (off) or "ollama"
 	LLMURL      string // Ollama base URL
@@ -142,6 +145,7 @@ func Load() (Config, error) {
 		errs = append(errs, errors.New("VULNDB_SYNC_INTERVAL must be a duration of at least 1m"))
 	}
 	c.VulnEcosystems = splitList(getenv("VULNDB_ECOSYSTEMS", "Go,npm,PyPI,Maven,crates.io"))
+	c.MetricsAddr = getenv("METRICS_ADDR", ":9464")
 	c.LLMProvider = os.Getenv("LLM_PROVIDER")
 	if c.LLMProvider != "" && c.LLMProvider != "ollama" {
 		errs = append(errs, errors.New("LLM_PROVIDER must be empty (off) or ollama"))

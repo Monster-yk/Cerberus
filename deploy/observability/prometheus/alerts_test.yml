@@ -1,0 +1,65 @@
+# promtool test rules alerts_test.yml  (run in CI)
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: failure rate above 5% fires after 10m
+    interval: 1m
+    input_series:
+      - series: cerberus_scan_jobs_total{scanner="sast",outcome="succeeded"}
+        values: 0+90x40
+      - series: cerberus_scan_jobs_total{scanner="sast",outcome="failed"}
+        values: 0+10x40
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ScanFailureRateHigh
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: ScanFailureRateHigh
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: More than 5% of scan jobs are failing
+              description: "10% of scan jobs failed or timed out in the last 10 minutes."
+
+  - name: healthy failure rate does not fire
+    interval: 1m
+    input_series:
+      - series: cerberus_scan_jobs_total{scanner="sast",outcome="succeeded"}
+        values: 0+99x40
+      - series: cerberus_scan_jobs_total{scanner="sast",outcome="failed"}
+        values: 0+1x40
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ScanFailureRateHigh
+        exp_alerts: []
+
+  - name: growing backlog fires, stable backlog does not
+    interval: 1m
+    input_series:
+      - series: cerberus_queue_pending_messages{consumer="worker-high"}
+        values: 60+5x60
+      - series: cerberus_queue_pending_messages{consumer="notifier-completed"}
+        values: 500x60
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: QueueBacklogGrowing
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: Scan jobs are queueing faster than workers finish them
+              description: "285 jobs waiting and still growing; add workers (the HPA should) or check for a stuck scanner."
+
+  - name: dead letters
+    interval: 1m
+    input_series:
+      - series: cerberus_queue_dead_letters_total{subject="scans.jobs.high"}
+        values: 0 0 0 1 1 1
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DeadLetters
+        exp_alerts:
+          - exp_labels: { severity: ticket, subject: scans.jobs.high }
+            exp_annotations:
+              summary: Messages were dead-lettered on scans.jobs.high
+              description: Inspect the scans.dead subject; these jobs will not be retried.

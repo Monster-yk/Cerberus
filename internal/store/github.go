@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Monster-yk/cerberus/internal/store/db"
+	"github.com/Monster-yk/cerberus/internal/telemetry"
 )
 
 // GitHubAccount identifies the user or organisation that installed the App.
@@ -119,5 +120,5 @@ func enqueue(ctx context.Context, q *db.Queries, subject, msgID string, v any) e
 	if err != nil {
 		return err
 	}
-	return q.InsertOutbox(ctx, db.InsertOutboxParams{MsgID: msgID, Subject: subject, Payload: payload})
+	return q.InsertOutbox(ctx, db.InsertOutboxParams{MsgID: msgID, Subject: subject, Payload: payload, TraceParent: telemetry.TraceParent(ctx)})
 }

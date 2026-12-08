@@ -13,6 +13,8 @@ type OutboxMessage struct {
 	MsgID   string
 	Subject string
 	Payload []byte
+	// TraceParent is the W3C trace context of the writer ("" if none).
+	TraceParent string
 }
 
 // RelayOutbox claims up to limit unpublished messages (FOR UPDATE SKIP LOCKED,
@@ -29,7 +31,7 @@ func (s *Store) RelayOutbox(ctx context.Context, limit int, publish func(OutboxM
 		}
 		var done []int64
 		for _, r := range rows {
-			if err := publish(OutboxMessage{ID: r.ID, MsgID: r.MsgID, Subject: r.Subject, Payload: r.Payload}); err != nil {
+			if err := publish(OutboxMessage{ID: r.ID, MsgID: r.MsgID, Subject: r.Subject, Payload: r.Payload, TraceParent: r.TraceParent}); err != nil {
 				_ = q.BumpOutboxAttempts(ctx, r.ID)
 				break
 			}

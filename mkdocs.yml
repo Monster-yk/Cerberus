@@ -1,0 +1,48 @@
+site_name: Cerberus
+site_description: Self-hosted application security for GitHub
+repo_url: https://github.com/Monster-yk/cerberus
+edit_uri: edit/master/docs/
+theme:
+  name: material
+  features: [navigation.sections, navigation.top, search.suggest, content.code.copy]
+  palette:
+    - { scheme: default, toggle: { icon: material/brightness-7, name: Dark mode } }
+    - { scheme: slate, toggle: { icon: material/brightness-4, name: Light mode } }
+markdown_extensions:
+  - admonition
+  - tables
+  - toc: { permalink: true }
+  - pymdownx.superfences:
+      custom_fences:
+        - { name: mermaid, class: mermaid, format: !!python/name:pymdownx.superfences.fence_code_format }
+nav:
+  - Home: index.md
+  - Getting started:
+      - Configuration: configuration.md
+      - Auth: auth.md
+      - Dashboard: dashboard.md
+  - Scanners:
+      - Secrets: secrets-scanner.md
+      - Dependencies: lockfiles.md
+      - Reachability: reachability.md
+      - SAST design: sast-design.md
+      - Writing SAST rules: rules.md
+      - IaC: iac.md
+      - Container images: image-scanning.md
+      - DAST ethics: dast-ethics.md
+  - Platform:
+      - Architecture: flow.md
+      - Tenancy: tenancy.md
+      - Policy as code: policy.md
+      - Risk model: risk-model.md
+      - AI assist: ai-assist.md
+  - Operations:
+      - Kubernetes: kubernetes.md
+      - Observability: observability.md
+      - Sandbox: sandbox.md
+      - Benchmarks: benchmarks.md
+  - Security:
+      - Threat model: threat-model.md
+      - STRIDE review: security-review.md
+  - Decisions: adr/0001-modular-monorepo.md
+  - Retrospective: retrospective.md

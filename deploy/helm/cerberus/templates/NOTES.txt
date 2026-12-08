@@ -1,0 +1,9 @@
+Cerberus {{ .Chart.AppVersion }} is installed as release {{ .Release.Name }}.
+
+1. Point the GitHub App webhook at https://{{ .Values.ingress.host }}/webhooks/github
+2. Open https://{{ .Values.ingress.host }} and sign in with GitHub.
+3. Metrics: every pod serves /metrics on port 9464 (annotated for Prometheus).
+
+{{- if not .Values.existingSecret }}
+WARNING: secrets were created from values.yaml. Use existingSecret in production.
+{{- end }}

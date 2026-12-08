@@ -14,6 +14,7 @@ import (
 	"github.com/Monster-yk/cerberus/internal/httpx"
 	"github.com/Monster-yk/cerberus/internal/queue"
 	"github.com/Monster-yk/cerberus/internal/store"
+	"github.com/Monster-yk/cerberus/internal/telemetry"
 )
 
 // Tx is the set of writes a webhook may make atomically with recording its delivery.
@@ -57,6 +58,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	d, err := github.ReadDelivery(r, h.Secret)
 	if err != nil {
 		log.Warn("webhook rejected", "err", err)
+		telemetry.WebhooksReceived.WithLabelValues("unknown", "rejected").Inc()
 		httpx.WriteProblem(w, r, http.StatusUnauthorized, "Unauthorized", "Invalid webhook signature.", nil)
 		return
 	}
@@ -65,11 +67,14 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ev, err := github.Parse(d.Event, d.Body)
 	if err != nil {
 		log.Warn("webhook payload invalid", "err", err)
+		telemetry.WebhooksReceived.WithLabelValues("unknown", "malformed").Inc()
 		httpx.BadRequest(w, r, "Malformed payload.", nil)
 		return
 	}
 	if ev == nil {
 		log.Info("webhook event ignored")
+		// The event header is not signed: only known events become label values.
+		telemetry.WebhooksReceived.WithLabelValues("other", "ignored").Inc()
 		httpx.WriteJSON(w, http.StatusAccepted, map[string]string{"status": "ignored"})
 		return
 	}
@@ -85,6 +90,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		log.Error("webhook processing failed", "err", err)
+		telemetry.WebhooksReceived.WithLabelValues(d.Event, "error").Inc()
 		httpx.Internal(w, r) // GitHub will redeliver
 		return
 	}
@@ -92,6 +98,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		outcome = "duplicate"
 	}
 	log.Info("webhook handled", "outcome", outcome)
+	telemetry.WebhooksReceived.WithLabelValues(d.Event, outcome).Inc()
 	httpx.WriteJSON(w, http.StatusAccepted, map[string]string{"status": outcome})
 }
 

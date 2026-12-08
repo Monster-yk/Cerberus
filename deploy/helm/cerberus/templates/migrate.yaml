@@ -1,0 +1,25 @@
+# Runs migrations before install/upgrade; the release fails if they fail.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-migrate-{{ .Release.Revision }}
+  labels: {{- include "cerberus.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: OnFailure
+      {{- include "cerberus.podSecurity" . | nindent 6 }}
+      containers:
+        - name: migrate
+          image: {{ include "cerberus.image" (dict "root" . "name" "migrate") }}
+          envFrom:
+            - secretRef: { name: {{ include "cerberus.secretName" . }} }
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { cpu: 500m, memory: 128Mi }
+          {{- include "cerberus.containerSecurity" . | nindent 10 }}

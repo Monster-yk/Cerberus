@@ -20,7 +20,7 @@ func (q *Queries) BumpOutboxAttempts(ctx context.Context, id int64) error {
 }
 
 const claimOutbox = `-- name: ClaimOutbox :many
-SELECT id, msg_id, subject, payload FROM outbox
+SELECT id, msg_id, subject, payload, trace_parent FROM outbox
 WHERE published_at IS NULL
 ORDER BY id
 LIMIT $1
@@ -28,10 +28,11 @@ FOR UPDATE SKIP LOCKED
 `
 
 type ClaimOutboxRow struct {
-	ID      int64
-	MsgID   string
-	Subject string
-	Payload []byte
+	ID          int64
+	MsgID       string
+	Subject     string
+	Payload     []byte
+	TraceParent string
 }
 
 // SKIP LOCKED lets several relays run without publishing the same row twice.
@@ -49,6 +50,7 @@ func (q *Queries) ClaimOutbox(ctx context.Context, limit int32) ([]ClaimOutboxRo
 			&i.MsgID,
 			&i.Subject,
 			&i.Payload,
+			&i.TraceParent,
 		); err != nil {
 			return nil, err
 		}
@@ -61,18 +63,24 @@ func (q *Queries) ClaimOutbox(ctx context.Context, limit int32) ([]ClaimOutboxRo
 }
 
 const insertOutbox = `-- name: InsertOutbox :exec
-INSERT INTO outbox (msg_id, subject, payload) VALUES ($1, $2, $3)
+INSERT INTO outbox (msg_id, subject, payload, trace_parent) VALUES ($1, $2, $3, $4)
 ON CONFLICT (msg_id) DO NOTHING
 `
 
 type InsertOutboxParams struct {
-	MsgID   string
-	Subject string
-	Payload []byte
+	MsgID       string
+	Subject     string
+	Payload     []byte
+	TraceParent string
 }
 
 func (q *Queries) InsertOutbox(ctx context.Context, arg InsertOutboxParams) error {
-	_, err := q.db.Exec(ctx, insertOutbox, arg.MsgID, arg.Subject, arg.Payload)
+	_, err := q.db.Exec(ctx, insertOutbox,
+		arg.MsgID,
+		arg.Subject,
+		arg.Payload,
+		arg.TraceParent,
+	)
 	return err
 }
 

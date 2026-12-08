@@ -2,17 +2,19 @@
 package api
 
 import (
-	"github.com/Monster-yk/cerberus/internal/quota"
-	"github.com/Monster-yk/cerberus/internal/tenant"
 	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/cors"
 	"github.com/google/uuid"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/Monster-yk/cerberus/internal/auth"
 	"github.com/Monster-yk/cerberus/internal/httpx"
+	"github.com/Monster-yk/cerberus/internal/quota"
+	"github.com/Monster-yk/cerberus/internal/telemetry"
+	"github.com/Monster-yk/cerberus/internal/tenant"
 )
 
 // Deps holds everything the router needs. main builds the real ones; tests pass fakes.
@@ -63,6 +65,12 @@ func NewRouter(d Deps) http.Handler {
 	}
 
 	r := chi.NewRouter()
+	// Server spans for every request (continuing an incoming traceparent),
+	// then latency metrics; both are named by route after routing.
+	r.Use(otelhttp.NewMiddleware("http.server", otelhttp.WithFilter(func(req *http.Request) bool {
+		return req.URL.Path != "/healthz" && req.URL.Path != "/readyz"
+	})))
+	r.Use(telemetry.HTTPMetrics)
 	r.Use(httpx.RequestID)
 	r.Use(httpx.WithLogger(d.Logger))
 	r.Use(httpx.RequestLogger)

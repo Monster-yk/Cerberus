@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/Monster-yk/cerberus/internal/archive"
 	"github.com/Monster-yk/cerberus/internal/finding"
@@ -20,6 +23,7 @@ import (
 	"github.com/Monster-yk/cerberus/internal/retry"
 	"github.com/Monster-yk/cerberus/internal/scanner"
 	"github.com/Monster-yk/cerberus/internal/store"
+	"github.com/Monster-yk/cerberus/internal/telemetry"
 	"github.com/Monster-yk/cerberus/internal/workspace"
 )
 
@@ -104,7 +108,17 @@ func (w *Worker) Handle(ctx context.Context, m queue.Msg) error {
 	}
 
 	start := time.Now()
+	ctx, span := telemetry.Tracer().Start(ctx, "scan "+job.Scanner, trace.WithAttributes(
+		attribute.String("cerberus.scanner", job.Scanner), attribute.String("cerberus.scan_id", job.ScanID.String()),
+		attribute.String("cerberus.repo", job.Repo)))
 	findings, runErr := w.run(ctx, job, log)
+	observe(job.Scanner, time.Since(start), findings, runErr)
+	if runErr != nil {
+		span.RecordError(runErr)
+		span.SetStatus(codes.Error, runErr.Error())
+	}
+	span.SetAttributes(attribute.Int("cerberus.findings", len(findings)))
+	span.End()
 
 	if runErr != nil && retryable(runErr) && m.Deliveries < uint64(w.maxDeliver()) {
 		log.Warn("job failed, will retry", "err", runErr)
@@ -120,6 +134,25 @@ func (w *Worker) Handle(ctx context.Context, m queue.Msg) error {
 	}
 	log.Info("job finished", "findings", len(findings), "err", runErr, "duration", time.Since(start), "scan_done", scanDone)
 	return nil
+}
+
+// observe records job metrics.
+func observe(scannerName string, d time.Duration, fs []finding.Finding, err error) {
+	outcome := "succeeded"
+	switch {
+	case errors.Is(err, errTimeout):
+		outcome = "timeout"
+		telemetry.SandboxTimeouts.WithLabelValues(scannerName).Inc()
+	case errors.Is(err, errCancelled):
+		outcome = "cancelled"
+	case err != nil:
+		outcome = "failed"
+	}
+	telemetry.ScanJobs.WithLabelValues(scannerName, outcome).Inc()
+	telemetry.ScanJobDuration.WithLabelValues(scannerName, outcome).Observe(d.Seconds())
+	for _, f := range fs {
+		telemetry.Findings.WithLabelValues(scannerName, f.Severity).Inc()
+	}
 }
 
 func (w *Worker) maxDeliver() int {
