@@ -6,6 +6,41 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-08
+
+Phase 9 checkpoint: beyond source code.
+
+### Added
+- IaC scanner (`cerberus scan iac`, worker scanner `iac`): 12 Terraform
+  rules on hcl/v2, 8 Dockerfile rules, 10 Kubernetes rules in Go and 7 in
+  Rego, with suppression comments and fixtures.
+- Container image scanning (`cerberus scan image`): registry, `docker save`
+  and OCI layout input; dpkg/apk package databases with whiteouts; source
+  package names; dpkg and apk version ordering; release-aware OSV
+  ecosystem matching; secrets in every layer, including deleted files;
+  CycloneDX SBOM with deb/apk purls.
+- Reachability for Go and npm dependencies (not-imported / imported /
+  referenced / called) using OSV vulnerable symbols; reported in findings
+  and used by the risk score.
+- DAST (`cerberus scan dast`): allow-listed scope, ownership verification
+  by `/.well-known` file or DNS TXT, rate-limited crawler with
+  parameter/form discovery, 9 passive checks, safe active probes (XSS
+  marker, SQL error, open redirect) with confidence levels, request budget
+  and kill switch (Ctrl-C or kill file); a local Juice Shop/DVWA lab and
+  `docs/dast-ethics.md`.
+- AI explanations through Ollama with redaction, JSON-schema output and a
+  per-org cache (`POST /v1/findings/{id}/explain`).
+- Autofix: dependency bumps for go.mod, package.json and requirements.txt,
+  one-line templates for 14 rules, and fix pull requests through the GitHub
+  App (`GET|POST /v1/findings/{id}/fix`); dashboard panels for both.
+- Permissions `findings:explain` and `fixes:create` (member).
+- Docs: ADR 0006, IaC, image scanning, reachability, AI assist.
+
+### Changed
+- `SCANNERS` defaults to `secrets,deps,sast,iac`.
+- OSV matching treats `Debian:12` and `Debian` as compatible and
+  `Debian:11` as not.
+
 ## [0.7.0] - 2026-12-08
 
 Phase 8 checkpoint: tenancy, policy as code and risk.

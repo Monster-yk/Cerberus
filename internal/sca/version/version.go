@@ -15,6 +15,10 @@ func Compare(ecosystem, a, b string) int {
 		return comparePEP440(a, b)
 	case "Maven":
 		return compareMaven(a, b)
+	case "Debian", "Ubuntu":
+		return CompareDpkg(a, b)
+	case "Alpine":
+		return CompareApk(a, b)
 	default:
 		return CompareSemver(a, b)
 	}

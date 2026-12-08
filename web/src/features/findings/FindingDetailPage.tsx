@@ -8,6 +8,7 @@ import { Button, Card, ErrorMessage, inputClass, PageHeader, SeverityBadge, Skel
 import { canAct, useMe } from '@/features/auth/useMe'
 import { label, timeAgo } from '@/lib/format'
 import { useTriage } from './hooks'
+import { ExplainCard, FixCard } from './AssistPanel'
 
 /**
  * CodeSnippet renders untrusted code as text with line numbers. React escapes
@@ -171,6 +172,8 @@ export default function FindingDetailPage() {
               <p className="text-sm whitespace-pre-wrap">{x.remediation}</p>
             </Card>
           )}
+          <FixCard finding={x} />
+          <ExplainCard finding={x} />
           <Card title="History">
             {events.isPending ? (
               <Skeleton rows={2} />

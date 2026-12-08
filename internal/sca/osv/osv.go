@@ -184,8 +184,15 @@ func (a Affected) FixedVersions() []string {
 func (v Vuln) AffectedFor(eco, name string) []Affected {
 	var out []Affected
 	n := NormalizeName(eco, name)
+	base := BaseEcosystem(eco)
 	for _, a := range v.Affected {
-		if BaseEcosystem(a.Package.Ecosystem) == eco && NormalizeName(eco, a.Package.Name) == n {
+		ae := a.Package.Ecosystem
+		// "Debian:12" matches advisories for Debian:12 and release-less
+		// "Debian" ones, but not Debian:11.
+		if BaseEcosystem(ae) != base || (eco != base && ae != base && ae != eco) {
+			continue
+		}
+		if NormalizeName(eco, a.Package.Name) == n {
 			out = append(out, a)
 		}
 	}

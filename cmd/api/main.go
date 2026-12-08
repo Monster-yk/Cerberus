@@ -4,8 +4,6 @@ package main
 import (
 	"context"
 	"errors"
-	"github.com/Monster-yk/cerberus/internal/quota"
-	"github.com/google/uuid"
 	"log/slog"
 	"net"
 	"net/http"
@@ -14,21 +12,27 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+
 	"github.com/Monster-yk/cerberus/internal/api"
+	"github.com/Monster-yk/cerberus/internal/app"
 	"github.com/Monster-yk/cerberus/internal/auth"
+	"github.com/Monster-yk/cerberus/internal/autofix"
 	"github.com/Monster-yk/cerberus/internal/config"
 	findingsv1 "github.com/Monster-yk/cerberus/internal/gen/cerberus/findings/v1"
 	"github.com/Monster-yk/cerberus/internal/grpcx"
 	"github.com/Monster-yk/cerberus/internal/httpx"
+	"github.com/Monster-yk/cerberus/internal/llm"
 	"github.com/Monster-yk/cerberus/internal/logx"
 	"github.com/Monster-yk/cerberus/internal/notifier"
+	"github.com/Monster-yk/cerberus/internal/quota"
 	"github.com/Monster-yk/cerberus/internal/repos"
 	"github.com/Monster-yk/cerberus/internal/scans"
 	"github.com/Monster-yk/cerberus/internal/store"
 	"github.com/Monster-yk/cerberus/web"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/health"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
 func main() {
@@ -97,6 +101,7 @@ func run() error {
 		RateLimiter: limiter,
 		OrgLimiter:  quota.NewLimiter(st),
 	}
+	deps.Assist = assist(cfg, st, logger)
 	if cfg.AuthMode == "github" {
 		deps.Auth = &auth.Manager{Store: st, IdleTimeout: cfg.SessionIdle, MaxAge: cfg.SessionMaxAge, Insecure: cfg.SessionInsecure}
 		deps.OAuth = &auth.GitHubOAuth{
@@ -199,4 +204,25 @@ func refreshStats(ctx context.Context, st *store.Store, log *slog.Logger) {
 		case <-t.C:
 		}
 	}
+}
+
+// assist builds the optional AI-explanation and autofix services.
+func assist(cfg config.Config, st *store.Store, log *slog.Logger) *api.Assist {
+	a := &api.Assist{Store: st}
+	if cfg.LLMProvider == "ollama" {
+		a.Explainer = &llm.Explainer{
+			Provider: &llm.Ollama{BaseURL: cfg.LLMURL, Model: cfg.LLMModel, HTTP: httpx.NewClient(120 * time.Second)},
+			Cache:    store.ExplanationCache{S: st},
+		}
+		log.Info("AI explanations enabled", "provider", cfg.LLMProvider, "model", cfg.LLMModel)
+	}
+	if cfg.Autofix {
+		gh, err := app.GitHubClient(cfg)
+		if err != nil {
+			log.Warn("AUTOFIX=true but the GitHub App is not configured; autofix disabled", "err", err)
+		} else {
+			a.Fixes = &autofix.Service{GH: gh}
+		}
+	}
+	return a
 }

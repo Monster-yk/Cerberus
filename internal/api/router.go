@@ -40,6 +40,8 @@ type Deps struct {
 	RateLimiter *httpx.RateLimiter
 	// OrgLimiter enforces per-org API quotas after authentication; nil disables it.
 	OrgLimiter *quota.Limiter
+	// Assist enables AI explanations and autofix PRs; nil leaves them unmounted.
+	Assist *Assist
 }
 
 // tenantScope scopes database access for the rest of the request to the
@@ -120,7 +122,11 @@ func NewRouter(d Deps) http.Handler {
 			r.Use(d.OrgLimiter.Middleware)
 		}
 		if d.Dashboard != nil {
-			dash{st: d.Dashboard, sessions: d.Auth}.mount(r)
+			dh := dash{st: d.Dashboard, sessions: d.Auth}
+			dh.mount(r)
+			if d.Assist != nil {
+				assist{dash: dh, a: d.Assist}.mount(r)
+			}
 		}
 
 		repo := repoHandlers{svc: d.Repos}

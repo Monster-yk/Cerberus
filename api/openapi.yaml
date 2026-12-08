@@ -360,6 +360,63 @@ paths:
                 required: [items]
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/FindingEvent" } }
+  /v1/findings/{id}/explain:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      tags: [findings]
+      summary: Explain a finding with the configured language model
+      description: |
+        The finding is redacted before it is sent (secrets, credentials, e-mail
+        addresses, private IPs); secret findings are never sent (422). Answers
+        are cached per org by fingerprint, model and prompt version. 503 when
+        no model is configured.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Explanation" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "502": { $ref: "#/components/responses/Unprocessable" }
+        "503": { $ref: "#/components/responses/Unprocessable" }
+  /v1/findings/{id}/fix:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [findings]
+      summary: Preview the automatic fix for a finding
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FixPreview" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "503": { $ref: "#/components/responses/Unprocessable" }
+    post:
+      tags: [findings]
+      summary: Open a pull request with the fix
+      description: Commits to a new cerberus/fix-* branch and opens a PR against the default branch. Nothing is merged.
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [number, url, preview]
+                properties:
+                  number: { type: integer }
+                  url: { type: string }
+                  preview: { $ref: "#/components/schemas/FixPreview" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "502": { $ref: "#/components/responses/Unprocessable" }
   /v1/dashboard/overview:
     get:
       tags: [dashboard]
@@ -864,6 +921,11 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    Unprocessable:
+      description: The request is valid but cannot be carried out (see detail).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
     TooManyRequests:
       description: Rate limit exceeded.
       headers:
@@ -874,6 +936,25 @@ components:
           schema: { $ref: "#/components/schemas/Problem" }
 
   schemas:
+    Explanation:
+      type: object
+      required: [summary, impact, exploitability, fix_steps, model, cached]
+      properties:
+        summary: { type: string }
+        impact: { type: string }
+        exploitability: { type: string, enum: [low, medium, high] }
+        fix_steps: { type: array, items: { type: string } }
+        false_positive_hint: { type: string }
+        model: { type: string }
+        cached: { type: boolean }
+    FixPreview:
+      type: object
+      required: [title, description, files, diff]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        files: { type: array, items: { type: string } }
+        diff: { type: string }
     Status:
       type: object
       required: [status]

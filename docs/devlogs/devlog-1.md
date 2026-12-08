@@ -67,3 +67,13 @@
 - Learned: a repository policy is attacker-controlled input on a PR. Evaluating it separately from org policies, and failing closed when it breaks, keeps it from switching off the org's rules.
 - Learned: averages are the wrong aggregate for risk; fixing a low finding must never make the score go up.
 - Pending: the DB-backed tests (RLS, quotas, invitations) run only in CI here; no local Postgres.
+
+## 2026-12-08 — Phase 9 checkpoint
+
+- Built: steps 446-480: IaC (Terraform, Dockerfile, Kubernetes, with some rules in Rego), image scanning from layers, Go/JS reachability fed into risk, a careful DAST with ownership checks and a kill switch, Ollama explanations, and autofix PRs.
+- Learned: distro advisories are keyed by *source* package. Matching `libssl3` instead of `openssl` finds nothing, and silently.
+- Learned: "deleted in a later layer" is not deleted. The layer secret scan has to look at every layer, not the flattened filesystem.
+- Learned: a regex use-finder needs string literals blanked first. `require('deep-merge')` looked like a use of `merge`.
+- Learned: the DAST test app caught the crawler following `/app/logout` because exclusions were prefix-only.
+- Pending: Juice Shop/DVWA runs (need Docker), a real Ollama model run, call-graph reachability for Go.
+

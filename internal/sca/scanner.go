@@ -17,8 +17,10 @@ import (
 
 	"github.com/Monster-yk/cerberus/internal/artifacts"
 	"github.com/Monster-yk/cerberus/internal/finding"
+	"github.com/Monster-yk/cerberus/internal/reach"
 	"github.com/Monster-yk/cerberus/internal/sca/deps"
 	"github.com/Monster-yk/cerberus/internal/sca/lockfile"
+	"github.com/Monster-yk/cerberus/internal/sca/osv"
 	"github.com/Monster-yk/cerberus/internal/sca/sbom"
 	"github.com/Monster-yk/cerberus/internal/scanner"
 	"github.com/Monster-yk/cerberus/internal/store"
@@ -123,6 +125,11 @@ func (s *Scanner) Run(ctx context.Context, in scanner.Input) (Report, error) {
 		return Report{}, err
 	}
 	rep := Report{Result: res, Lockfiles: found}
+	if len(res.Matches) > 0 {
+		if err := AddReachability(ctx, in.Dir, res.Matches); err != nil {
+			s.logger().Warn("reachability failed", "err", err)
+		}
+	}
 	rep.Findings = Findings(res, in.Dir)
 	var vrefs []sbom.VulnRef
 	for _, m := range res.Matches {
@@ -271,6 +278,14 @@ func matchMessage(m Match) string {
 	if aliases := m.Vuln.Aliases; len(aliases) > 0 {
 		fmt.Fprintf(&b, " Aliases: %s.", strings.Join(aliases, ", "))
 	}
+	if lvl := m.Reach.Level; lvl != reach.Unknown {
+		fmt.Fprintf(&b, " Reachability: %s", lvl)
+		if len(m.Reach.Evidence) > 0 {
+			e := m.Reach.Evidence[0]
+			fmt.Fprintf(&b, " (%s:%d)", e.File, e.Line)
+		}
+		b.WriteString(".")
+	}
 	if m.Suppressed != nil {
 		fmt.Fprintf(&b, " Suppressed: %s (%s). %s", m.Suppressed.Status, m.Suppressed.Justification, m.Suppressed.Note)
 	}
@@ -310,4 +325,53 @@ func (l *locator) line(file, name, ver string) int {
 		}
 	}
 	return 0
+}
+
+// AddReachability fills Match.Reach for Go and npm matches by indexing the
+// repository's source once.
+func AddReachability(ctx context.Context, dir string, ms []Match) error {
+	need := false
+	for _, m := range ms {
+		if m.Package.Ecosystem == deps.Go || m.Package.Ecosystem == deps.NPM {
+			need = true
+		}
+	}
+	if !need {
+		return nil
+	}
+	ix, err := reach.Build(ctx, dir)
+	if err != nil {
+		return err
+	}
+	for i := range ms {
+		m := &ms[i]
+		t := reach.Target{Ecosystem: m.Package.Ecosystem, Package: m.Package.Name}
+		for _, a := range m.Vuln.AffectedFor(m.Package.Ecosystem, m.Package.Name) {
+			t.Imports = append(t.Imports, osvImports(a)...)
+		}
+		m.Reach = ix.Analyze(t)
+	}
+	return nil
+}
+
+// osvImports reads ecosystem_specific.imports (Go vulndb format).
+func osvImports(a osv.Affected) []reach.Import {
+	raw, _ := a.EcosystemSpecific["imports"].([]any)
+	var out []reach.Import
+	for _, r := range raw {
+		obj, _ := r.(map[string]any)
+		p, _ := obj["path"].(string)
+		var syms []string
+		if ss, ok := obj["symbols"].([]any); ok {
+			for _, s := range ss {
+				if str, ok := s.(string); ok {
+					syms = append(syms, str)
+				}
+			}
+		}
+		if p != "" {
+			out = append(out, reach.Import{Path: p, Symbols: syms})
+		}
+	}
+	return out
 }

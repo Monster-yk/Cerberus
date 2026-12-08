@@ -88,6 +88,8 @@ jobs:
         run: go run ./cmd/cerberus scan code --format sarif --output cerberus-code.sarif --fail-on high .
       - name: SAST rule tests
         run: go run ./cmd/cerberus rules test internal/scanner/sast/rules
+      - name: Scan our own Dockerfile and manifests (IaC)
+        run: go run ./cmd/cerberus scan iac --fail-on medium .
       - name: Fuzz the secrets scanner briefly
         run: go test ./internal/scanner/secrets -run XXX -fuzz FuzzScanLine -fuzztime 30s
       - name: Fuzz the SAST engine briefly

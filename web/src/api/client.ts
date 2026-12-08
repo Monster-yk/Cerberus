@@ -20,6 +20,8 @@ export type NotificationSettings = Schemas['NotificationSettings']
 export type Problem = Schemas['Problem']
 export type Severity = Schemas['Severity']
 export type TriageStatus = Schemas['TriageStatus']
+export type Explanation = Schemas['Explanation']
+export type FixPreview = Schemas['FixPreview']
 
 export const SEVERITIES: readonly Severity[] = ['critical', 'high', 'medium', 'low', 'info']
 export const STATUSES: readonly TriageStatus[] = ['open', 'acknowledged', 'false_positive', 'wont_fix', 'fixed']

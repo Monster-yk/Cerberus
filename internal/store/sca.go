@@ -108,7 +108,7 @@ func vulnCVSS(v osv.Vuln) (string, pgtype.Numeric) {
 func (s *Store) LookupVulns(ctx context.Context, qs []osv.Query) ([][]osv.Vuln, error) {
 	ecoSet, nameSet := map[string]bool{}, map[string]bool{}
 	for _, q := range qs {
-		ecoSet[q.Ecosystem] = true
+		ecoSet[osv.BaseEcosystem(q.Ecosystem)] = true
 		nameSet[osv.NormalizeName(q.Ecosystem, q.Name)] = true
 	}
 	ecos, names := keys(ecoSet), keys(nameSet)

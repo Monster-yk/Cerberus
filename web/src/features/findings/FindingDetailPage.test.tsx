@@ -44,4 +44,16 @@ describe('finding detail', () => {
     expect(items[1]).toHaveTextContent('<script>db.query(q)</script>')
     expect(document.querySelector('script')).toBeNull()
   })
+
+  it('explains a finding as plain text and opens a fix PR', async () => {
+    renderAt('/findings/f3', <FindingDetailPage />, '/findings/:id')
+    await userEvent.click(await screen.findByRole('button', { name: 'Explain this finding' }))
+    expect(await screen.findByText('<b>User input</b> reaches the query.')).toBeInTheDocument()
+    expect(document.querySelector('b')).toBeNull()
+    expect(screen.getByText(/ollama\/test/)).toBeInTheDocument()
+
+    expect(await screen.findByLabelText('Fix diff')).toHaveTextContent('+sha256.Sum(b)')
+    await userEvent.click(screen.getByRole('button', { name: 'Open fix pull request' }))
+    expect(await screen.findByRole('link', { name: 'pull request #42' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/42')
+  })
 })

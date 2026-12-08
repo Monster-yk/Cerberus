@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Monster-yk/cerberus/internal/reach"
 	"github.com/Monster-yk/cerberus/internal/sca/cvss"
 	"github.com/Monster-yk/cerberus/internal/sca/deps"
 	"github.com/Monster-yk/cerberus/internal/sca/osv"
@@ -50,7 +51,8 @@ type Match struct {
 	KEV        bool // in CISA's Known Exploited Vulnerabilities catalogue
 	Ransomware bool
 	CWEs       []string
-	Suppressed *Statement // non-nil when a VEX statement covers it
+	Suppressed *Statement   // non-nil when a VEX statement covers it
+	Reach      reach.Result // filled by the scanner when source is available
 }
 
 // Engine runs matching and enrichment.

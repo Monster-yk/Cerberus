@@ -34,6 +34,7 @@ func TestSpecMatchesRoutes(t *testing.T) {
 
 	h := NewRouter(Deps{
 		Dashboard: newFakeGov(),
+		Assist:    &Assist{},
 		Auth:      &auth.Manager{},
 		OAuth:     &auth.GitHubOAuth{},
 	})

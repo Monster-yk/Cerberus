@@ -1,0 +1,18 @@
+# A local lab of intentionally vulnerable apps for trying `cerberus scan dast`.
+# Everything binds to 127.0.0.1 only: never expose these to a network.
+#
+#   docker compose -f deploy/dast-lab/compose.yaml up -d
+#   cerberus scan dast --active http://127.0.0.1:3000/   # Juice Shop
+#   cerberus scan dast --active http://127.0.0.1:8081/   # DVWA (log in: admin/password, set security=low)
+#   docker compose -f deploy/dast-lab/compose.yaml down
+name: cerberus-dast-lab
+services:
+  juice-shop:
+    image: bkimminich/juice-shop:v17.1.1
+    ports: ["127.0.0.1:3000:3000"]
+    read_only: false
+    mem_limit: 1g
+  dvwa:
+    image: vulnerables/web-dvwa:latest
+    ports: ["127.0.0.1:8081:80"]
+    mem_limit: 512m

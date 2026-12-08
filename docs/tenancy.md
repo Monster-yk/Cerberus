@@ -45,7 +45,7 @@ caller may do.
 | Action | Minimum role | API key scope |
 |---|---|---|
 | findings:read, policy:read, reports:read, members:read | viewer | read |
-| findings:triage, scans:trigger | member | write |
+| findings:triage, scans:trigger, findings:explain, fixes:create | member | write |
 | repos:settings, rules:write, policy:write, notifications:write, keys:manage, audit:read, members:invite, members:remove | admin | admin |
 | members:set-owner, quotas:write | owner | admin |
 

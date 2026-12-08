@@ -517,6 +517,133 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/findings/{id}/explain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Explain a finding with the configured language model
+         * @description The finding is redacted before it is sent (secrets, credentials, e-mail
+         *     addresses, private IPs); secret findings are never sent (422). Answers
+         *     are cached per org by fingerprint, model and prompt version. 503 when
+         *     no model is configured.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Explanation"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Unprocessable"];
+                502: components["responses"]["Unprocessable"];
+                503: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/findings/{id}/fix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        /** Preview the automatic fix for a finding */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FixPreview"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Unprocessable"];
+                503: components["responses"]["Unprocessable"];
+            };
+        };
+        put?: never;
+        /**
+         * Open a pull request with the fix
+         * @description Commits to a new cerberus/fix-* branch and opens a PR against the default branch. Nothing is merged.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            number: number;
+                            url: string;
+                            preview: components["schemas"]["FixPreview"];
+                        };
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Unprocessable"];
+                502: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dashboard/overview": {
         parameters: {
             query?: never;
@@ -1776,6 +1903,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Explanation: {
+            summary: string;
+            impact: string;
+            /** @enum {string} */
+            exploitability: "low" | "medium" | "high";
+            fix_steps: string[];
+            false_positive_hint?: string;
+            model: string;
+            cached: boolean;
+        };
+        FixPreview: {
+            title: string;
+            description: string;
+            files: string[];
+            diff: string;
+        };
         Status: {
             /** @example ok */
             status: string;
@@ -2102,6 +2245,15 @@ export interface components {
         };
         /** @description Conflicts with existing state. */
         Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The request is valid but cannot be carried out (see detail). */
+        Unprocessable: {
             headers: {
                 [name: string]: unknown;
             };

@@ -128,6 +128,18 @@ var typeFor = map[string]string{
 
 // For builds the purl of a package in an OSV ecosystem.
 func For(ecosystem, name, version string) PURL {
+	base, release, _ := strings.Cut(ecosystem, ":")
+	switch base {
+	case "Debian", "Ubuntu", "Alpine":
+		p := PURL{Type: "deb", Namespace: strings.ToLower(base), Name: name, Version: version}
+		if base == "Alpine" {
+			p.Type = "apk"
+		}
+		if release != "" {
+			p.Qualifiers = map[string]string{"distro": strings.ToLower(base) + "-" + strings.TrimPrefix(release, "v")}
+		}
+		return p
+	}
 	p := PURL{Type: typeFor[ecosystem], Version: version}
 	if p.Type == "" {
 		p.Type = strings.ToLower(ecosystem)

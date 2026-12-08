@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  template:
+    spec:
+      hostNetwork: true
+      volumes:
+        - name: docker
+          hostPath:
+            path: /var/run/docker.sock
+      containers:
+        - name: app
+          image: nginx
+          env:
+            - name: DB_PASSWORD
+              value: hunter2
+          securityContext:
+            privileged: true
+            capabilities:
+              add: ["SYS_ADMIN"]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: safe
+  namespace: prod
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+  containers:
+    - name: app
+      image: ghcr.io/acme/app:1.2.3
+      readinessProbe:
+        httpGet: {path: /healthz, port: 8080}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+      resources:
+        limits: {cpu: 500m, memory: 256Mi}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: everyone-admin
+roleRef:
+  kind: ClusterRole
+  name: cluster-admin

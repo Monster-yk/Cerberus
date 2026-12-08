@@ -29,6 +29,8 @@ const (
 	MembersSetOwner Action = "members:set-owner"
 	ReportsRead     Action = "reports:read"
 	QuotasWrite     Action = "quotas:write"
+	FindingsExplain Action = "findings:explain"
+	FixesCreate     Action = "fixes:create"
 )
 
 // minRole is the weakest role allowed to perform each action.
@@ -39,6 +41,8 @@ var minRole = map[Action]string{
 	MembersRead:     RoleViewer,
 	FindingsTriage:  RoleMember,
 	ScansTrigger:    RoleMember,
+	FindingsExplain: RoleMember,
+	FixesCreate:     RoleMember,
 	ReposSettings:   RoleAdmin,
 	RulesWrite:      RoleAdmin,
 	PolicyWrite:     RoleAdmin,
@@ -54,7 +58,7 @@ var minRole = map[Action]string{
 // scopeFor is the API-key scope an action needs.
 var scopeFor = map[Action]string{
 	FindingsRead: "read", PolicyRead: "read", ReportsRead: "read", MembersRead: "read",
-	FindingsTriage: "write", ScansTrigger: "write",
+	FindingsTriage: "write", ScansTrigger: "write", FindingsExplain: "write", FixesCreate: "write",
 }
 
 // Can reports whether p may perform action. Unknown actions are denied.

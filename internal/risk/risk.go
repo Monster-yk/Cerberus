@@ -16,7 +16,7 @@ import (
 	"github.com/Monster-yk/cerberus/internal/finding"
 )
 
-// Reachability of a vulnerable dependency (Phase 9 fills it in).
+// Reachability of a vulnerable dependency (see internal/reach).
 const (
 	ReachUnknown     = ""
 	ReachReachable   = "reachable"
@@ -113,8 +113,23 @@ func nonEmpty(a, b string) string {
 }
 
 var (
-	epssRE = regexp.MustCompile(`EPSS ([0-9.]+)%`)
+	epssRE  = regexp.MustCompile(`EPSS ([0-9.]+)%`)
+	reachRE = regexp.MustCompile(`Reachability: ([a-z-]+)`)
 )
+
+// ReachFromLevel maps a reach.Level string onto the model's buckets: a call
+// is reachable, a package that is never imported is unreachable, and
+// imported/referenced stay unknown (a reference may still be called
+// indirectly).
+func ReachFromLevel(level string) string {
+	switch level {
+	case "called":
+		return ReachReachable
+	case "not-imported":
+		return ReachUnreachable
+	}
+	return ReachUnknown
+}
 
 // FromFinding extracts signals from a stored finding. Dependency findings
 // carry KEV and EPSS in their message (written by the SCA scanner).
@@ -127,6 +142,9 @@ func FromFinding(f finding.Finding, repoTags []string) Signals {
 			if v, err := strconv.ParseFloat(m[1], 64); err == nil {
 				s.EPSS = v / 100
 			}
+		}
+		if m := reachRE.FindStringSubmatch(f.Message); m != nil {
+			s.Reachability = ReachFromLevel(m[1])
 		}
 	}
 	return s

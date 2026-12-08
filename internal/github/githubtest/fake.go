@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -53,6 +54,9 @@ type Server struct {
 	comments   map[int64]*Comment
 	files      map[string][]map[string]any // "repo#number" -> PR files
 	tarballs   map[string][]byte           // "repo@sha" -> tar.gz
+	branches   map[string]string           // "repo:branch" -> sha
+	contents   map[string][]byte           // "repo:branch:path" -> content
+	pulls      []PullRequest
 	// FailNext makes the next N API calls answer 502, to test retries.
 	FailNext int
 }
@@ -67,9 +71,41 @@ func New() *Server {
 		Key: key, nextID: 1000,
 		checkRuns: map[int64]*CheckRun{}, comments: map[int64]*Comment{},
 		files: map[string][]map[string]any{}, tarballs: map[string][]byte{},
+		branches: map[string]string{}, contents: map[string][]byte{},
 	}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	return s
+}
+
+// PullRequest is a PR opened through the fake.
+type PullRequest struct {
+	Repo, Head, Base, Title, Body string
+	Number                        int
+}
+
+// SetFile puts a file on a branch (creating the branch at "base-sha").
+func (s *Server) SetFile(repo, branch, path string, content []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.branches[repo+":"+branch]; !ok {
+		s.branches[repo+":"+branch] = "base-sha"
+	}
+	s.contents[repo+":"+branch+":"+path] = content
+}
+
+// File returns a file's content on a branch.
+func (s *Server) File(repo, branch, path string) ([]byte, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, ok := s.contents[repo+":"+branch+":"+path]
+	return b, ok
+}
+
+// Pulls returns the PRs opened so far.
+func (s *Server) Pulls() []PullRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]PullRequest(nil), s.pulls...)
 }
 
 // SetPRFiles registers the changed files (name -> unified diff patch) of a PR.
@@ -140,6 +176,10 @@ var (
 	checkPath    = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/check-runs/(\d+)$`)
 	commentsPath = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/issues/(\d+)/comments$`)
 	commentPath  = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/issues/comments/(\d+)$`)
+	refPath      = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/git/ref/heads/(.+)$`)
+	refsPath     = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/git/refs$`)
+	contentsPath = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/contents/(.+)$`)
+	pullsPath    = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/pulls$`)
 )
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
@@ -172,6 +212,69 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 
 	case !strings.HasPrefix(auth, "token ghs_fake"):
 		w.WriteHeader(http.StatusUnauthorized)
+
+	case refPath.MatchString(p) && r.Method == http.MethodGet:
+		m := refPath.FindStringSubmatch(p)
+		sha, ok := s.branches[m[1]+":"+m[2]]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"object": map[string]string{"sha": sha}})
+
+	case refsPath.MatchString(p) && r.Method == http.MethodPost:
+		m := refsPath.FindStringSubmatch(p)
+		var in struct{ Ref, SHA string }
+		if !decode(w, r, &in) {
+			return
+		}
+		b := strings.TrimPrefix(in.Ref, "refs/heads/")
+		if _, ok := s.branches[m[1]+":"+b]; ok {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			return
+		}
+		s.branches[m[1]+":"+b] = in.SHA
+		// The new branch starts with the base branch's files.
+		for k, v := range s.contents {
+			if parts := strings.SplitN(k, ":", 3); parts[0] == m[1] && s.branches[parts[0]+":"+parts[1]] == in.SHA && parts[1] != b {
+				s.contents[m[1]+":"+b+":"+parts[2]] = v
+			}
+		}
+		writeJSON(w, 201, map[string]any{"ref": in.Ref})
+
+	case contentsPath.MatchString(p) && r.Method == http.MethodGet:
+		m := contentsPath.FindStringSubmatch(p)
+		b, ok := s.contents[m[1]+":"+r.URL.Query().Get("ref")+":"+m[2]]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"path": m[2], "sha": fmt.Sprintf("blob-%d", len(b)), "encoding": "base64", "content": base64.StdEncoding.EncodeToString(b)})
+
+	case contentsPath.MatchString(p) && r.Method == http.MethodPut:
+		m := contentsPath.FindStringSubmatch(p)
+		var in struct{ Message, Content, Branch, SHA string }
+		if !decode(w, r, &in) {
+			return
+		}
+		b, err := base64.StdEncoding.DecodeString(in.Content)
+		if err != nil || in.Message == "" {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			return
+		}
+		s.contents[m[1]+":"+in.Branch+":"+m[2]] = b
+		writeJSON(w, 200, map[string]any{})
+
+	case pullsPath.MatchString(p) && r.Method == http.MethodPost:
+		m := pullsPath.FindStringSubmatch(p)
+		var in struct{ Head, Base, Title, Body string }
+		if !decode(w, r, &in) {
+			return
+		}
+		s.nextID++
+		pr := PullRequest{Repo: m[1], Head: in.Head, Base: in.Base, Title: in.Title, Body: in.Body, Number: int(s.nextID)}
+		s.pulls = append(s.pulls, pr)
+		writeJSON(w, 201, map[string]any{"number": pr.Number, "html_url": fmt.Sprintf("https://github.test/%s/pull/%d", m[1], pr.Number)})
 
 	case filesPath.MatchString(p) && r.Method == http.MethodGet:
 		m := filesPath.FindStringSubmatch(p)

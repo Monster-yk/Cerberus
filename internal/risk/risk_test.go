@@ -93,3 +93,22 @@ func TestFixFirstAndSLA(t *testing.T) {
 		t.Fatal("sla")
 	}
 }
+
+func TestFromFindingReachability(t *testing.T) {
+	for msg, want := range map[string]string{
+		"GO-1 affects x@1. Reachability: called (main.go:3).": ReachReachable,
+		"GO-1 affects x@1. Reachability: not-imported.":       ReachUnreachable,
+		"GO-1 affects x@1. Reachability: imported (a.go:1).":  ReachUnknown,
+		"GO-1 affects x@1.": ReachUnknown,
+	} {
+		s := FromFinding(finding.Finding{Scanner: "deps", Severity: "high", Message: msg}, nil)
+		if s.Reachability != want {
+			t.Errorf("%q: got %q want %q", msg, s.Reachability, want)
+		}
+	}
+	hi := Compute(Signals{Severity: "high", Reachability: ReachReachable}).Total
+	lo := Compute(Signals{Severity: "high", Reachability: ReachUnreachable}).Total
+	if hi <= lo {
+		t.Errorf("reachable %d <= unreachable %d", hi, lo)
+	}
+}

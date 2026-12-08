@@ -13,7 +13,7 @@ export function resetDB() {
   db.findings = [
     finding({ id: 'f1', title: 'AWS access key' }),
     finding({ id: 'f2', title: 'GitHub token', severity: 'high', rule_id: 'github-pat' }),
-    finding({ id: 'f3', title: '<script>alert(1)</script>', severity: 'medium', snippet: '<img src=x onerror=alert(1)>' }),
+    finding({ id: 'f3', scanner: 'sast', title: '<script>alert(1)</script>', severity: 'medium', snippet: '<img src=x onerror=alert(1)>' }),
   ]
   db.lastFindingsQuery = ''
   db.triaged = []
@@ -37,6 +37,22 @@ export const handlers = [
     return f ? HttpResponse.json(f) : HttpResponse.json({ type: 'about:blank', title: 'Not Found', status: 404 }, { status: 404 })
   }),
   http.get('/v1/findings/:id/events', () => HttpResponse.json({ items: [] })),
+  http.post('/v1/findings/:id/explain', () =>
+    HttpResponse.json({
+      summary: '<b>User input</b> reaches the query.',
+      impact: 'Read any row.',
+      exploitability: 'high',
+      fix_steps: ['Use placeholders.'],
+      model: 'ollama/test',
+      cached: false,
+    }),
+  ),
+  http.get('/v1/findings/:id/fix', ({ params }) =>
+    params.id === 'f3'
+      ? HttpResponse.json({ title: 'fix(go.weak-hash): use sha256', description: 'Replaces MD5.', files: ['a.go'], diff: '--- a/a.go\n+++ b/a.go\n-md5.Sum(b)\n+sha256.Sum(b)\n' })
+      : HttpResponse.json({ title: 'No automatic fix' }, { status: 422 }),
+  ),
+  http.post('/v1/findings/:id/fix', () => HttpResponse.json({ number: 42, url: 'https://github.com/acme/app/pull/42' }, { status: 201 })),
   http.patch('/v1/findings/:id', async ({ params, request }) => {
     db.csrfHeaders.push(request.headers.get('X-Requested-By'))
     const body = (await request.json()) as { status: string; comment: string }

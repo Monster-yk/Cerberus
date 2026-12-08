@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-
+# cerberus-ignore: iac.docker.no-healthcheck -- distroless has no shell; Kubernetes probes /healthz
 ARG GO_VERSION=1.27
 
 # ---- dashboard build: produces web/dist, embedded by the api binary ----

@@ -55,6 +55,12 @@ type Config struct {
 	MinIOBucket      string
 	MinIOSecure      bool
 
+	// AI assistance and autofix (Phase 9).
+	LLMProvider string // "" (off) or "ollama"
+	LLMURL      string // Ollama base URL
+	LLMModel    string
+	Autofix     bool // open fix PRs through the GitHub App
+
 	// Dashboard and auth (Phase 6).
 	AuthMode           string // "github" (sessions + API keys) or "none" (single static org; dev only)
 	PublicURL          string // external base URL, used for the OAuth redirect
@@ -108,7 +114,7 @@ func Load() (Config, error) {
 	c.GitHubPrivateKeyPath = os.Getenv("GITHUB_APP_PRIVATE_KEY_PATH")
 	c.GitHubWebhookSecret = os.Getenv("GITHUB_WEBHOOK_SECRET")
 	c.CheckName = getenv("CHECK_NAME", "Cerberus")
-	c.Scanners = splitList(getenv("SCANNERS", "secrets,deps,sast"))
+	c.Scanners = splitList(getenv("SCANNERS", "secrets,deps,sast,iac"))
 	c.SandboxImage = getenv("SANDBOX_IMAGE", "alpine:3.20")
 	if v := os.Getenv("GITHUB_APP_ID"); v != "" {
 		if c.GitHubAppID, err = strconv.ParseInt(v, 10, 64); err != nil || c.GitHubAppID <= 0 {
@@ -136,6 +142,15 @@ func Load() (Config, error) {
 		errs = append(errs, errors.New("VULNDB_SYNC_INTERVAL must be a duration of at least 1m"))
 	}
 	c.VulnEcosystems = splitList(getenv("VULNDB_ECOSYSTEMS", "Go,npm,PyPI,Maven,crates.io"))
+	c.LLMProvider = os.Getenv("LLM_PROVIDER")
+	if c.LLMProvider != "" && c.LLMProvider != "ollama" {
+		errs = append(errs, errors.New("LLM_PROVIDER must be empty (off) or ollama"))
+	}
+	c.LLMURL = getenv("LLM_URL", "http://127.0.0.1:11434")
+	c.LLMModel = getenv("LLM_MODEL", "qwen2.5-coder:7b")
+	if c.Autofix, err = strconv.ParseBool(getenv("AUTOFIX", "false")); err != nil {
+		errs = append(errs, errors.New("AUTOFIX must be true or false"))
+	}
 	c.MinIOEndpoint = os.Getenv("MINIO_ENDPOINT")
 	c.MinIOAccessKey = os.Getenv("MINIO_ACCESS_KEY")
 	c.MinIOSecretKey = os.Getenv("MINIO_SECRET_KEY")

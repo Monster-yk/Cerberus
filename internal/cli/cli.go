@@ -78,6 +78,9 @@ Usage:
   cerberus scan secrets [flags] [path]
   cerberus scan deps [flags] [path]      (online via api.osv.dev, or --db for the offline mirror)
   cerberus scan code [flags] [path]      (SAST: JavaScript, TypeScript, Go)
+  cerberus scan iac [flags] [path]       (Terraform, Dockerfile, Kubernetes)
+  cerberus scan image [flags] <ref|tar|oci-dir>
+  cerberus scan dast [flags] <url>       (only targets you own: docs/dast-ethics.md)
   cerberus rules list [--rules dir]
   cerberus rules test <dir>              (check // ruleid: and // ok: annotations)
   cerberus scan <scanner> --help
