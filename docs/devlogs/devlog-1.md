@@ -59,3 +59,11 @@
 - Learned: the `ok:` test cases are worth more than the `ruleid:` ones. They found `uuid.Parse` matching a template sink, quote styles breaking string equality, and `pattern-either` dropping alternative bindings for the same node.
 - Learned: profile again. Walking the whole tree for every pattern dominated; a by-kind index plus cached pattern metadata and parallel model evaluation gave 3.8x.
 - Pending: heap/field-sensitive taint, following callbacks, a public playground endpoint, and comparing against Semgrep OSS on a benchmark corpus.
+
+## 2026-12-08 — Phase 8 checkpoint
+
+- Built: steps 421-445: RLS behind every org filter, a permission matrix, members and invitations, per-org quotas, embedded OPA with built-in and repository policies, risk scoring with SLAs, CSV/HTML reports.
+- Learned: RLS silently does nothing for superusers. The isolation test has to `SET ROLE` to an ordinary role or it proves nothing.
+- Learned: a repository policy is attacker-controlled input on a PR. Evaluating it separately from org policies, and failing closed when it breaks, keeps it from switching off the org's rules.
+- Learned: averages are the wrong aggregate for risk; fixing a low finding must never make the score go up.
+- Pending: the DB-backed tests (RLS, quotas, invitations) run only in CI here; no local Postgres.

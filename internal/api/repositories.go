@@ -88,7 +88,7 @@ type repoHandlers struct {
 }
 
 func (h repoHandlers) create(w http.ResponseWriter, r *http.Request) {
-	if err := auth.Require(r.Context(), auth.RoleAdmin, "admin"); err != nil {
+	if err := auth.Authorize(r.Context(), auth.ReposSettings); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -141,7 +141,7 @@ func (h repoHandlers) get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h repoHandlers) update(w http.ResponseWriter, r *http.Request) {
-	if err := auth.Require(r.Context(), auth.RoleAdmin, "admin"); err != nil {
+	if err := auth.Authorize(r.Context(), auth.ReposSettings); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -164,7 +164,7 @@ func (h repoHandlers) update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h repoHandlers) delete(w http.ResponseWriter, r *http.Request) {
-	if err := auth.Require(r.Context(), auth.RoleAdmin, "admin"); err != nil {
+	if err := auth.Authorize(r.Context(), auth.ReposSettings); err != nil {
 		writeError(w, r, err)
 		return
 	}

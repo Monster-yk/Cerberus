@@ -30,6 +30,11 @@ type UserStore interface {
 	Memberships(ctx context.Context, userID uuid.UUID) ([]store.Membership, error)
 }
 
+// InvitationAcceptor is implemented by stores that support invitations.
+type InvitationAcceptor interface {
+	AcceptInvitations(ctx context.Context, userID uuid.UUID, githubLogin string) (int, error)
+}
+
 // GitHubOAuth implements "Sign in with GitHub" for a GitHub App's user
 // authorization flow, with a state cookie and PKCE (S256).
 type GitHubOAuth struct {
@@ -130,6 +135,14 @@ func (o *GitHubOAuth) Callback(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := o.Users.EnsureMembership(r.Context(), orgID, u.ID, RoleMember); err != nil {
 			log.Error("ensure membership", "err", err)
+		}
+	}
+	// Open invitations for this GitHub login become memberships now.
+	if acc, ok := o.Users.(InvitationAcceptor); ok {
+		if n, err := acc.AcceptInvitations(r.Context(), u.ID, u.Login); err != nil {
+			log.Error("accept invitations", "err", err)
+		} else if n > 0 {
+			log.Info("invitations accepted", "count", n)
 		}
 	}
 	var active *uuid.UUID

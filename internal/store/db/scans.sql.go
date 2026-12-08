@@ -16,7 +16,7 @@ const createScan = `-- name: CreateScan :one
 INSERT INTO scans (org_id, repository_id, commit_sha, trigger, idempotency_key)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (org_id, idempotency_key) DO NOTHING
-RETURNING id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error
+RETURNING id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error, repo_policy, policy_decision
 `
 
 type CreateScanParams struct {
@@ -55,12 +55,14 @@ func (q *Queries) CreateScan(ctx context.Context, arg CreateScanParams) (Scan, e
 		&i.BaseSha,
 		&i.CheckRunID,
 		&i.Error,
+		&i.RepoPolicy,
+		&i.PolicyDecision,
 	)
 	return i, err
 }
 
 const getScan = `-- name: GetScan :one
-SELECT id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error FROM scans
+SELECT id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error, repo_policy, policy_decision FROM scans
 WHERE org_id = $1 AND id = $2
 `
 
@@ -90,12 +92,14 @@ func (q *Queries) GetScan(ctx context.Context, arg GetScanParams) (Scan, error) 
 		&i.BaseSha,
 		&i.CheckRunID,
 		&i.Error,
+		&i.RepoPolicy,
+		&i.PolicyDecision,
 	)
 	return i, err
 }
 
 const getScanByIdempotencyKey = `-- name: GetScanByIdempotencyKey :one
-SELECT id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error FROM scans
+SELECT id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error, repo_policy, policy_decision FROM scans
 WHERE org_id = $1 AND idempotency_key = $2
 `
 
@@ -125,12 +129,14 @@ func (q *Queries) GetScanByIdempotencyKey(ctx context.Context, arg GetScanByIdem
 		&i.BaseSha,
 		&i.CheckRunID,
 		&i.Error,
+		&i.RepoPolicy,
+		&i.PolicyDecision,
 	)
 	return i, err
 }
 
 const listScansByRepository = `-- name: ListScansByRepository :many
-SELECT id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error FROM scans
+SELECT id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error, repo_policy, policy_decision FROM scans
 WHERE org_id = $1
   AND repository_id = $2
   AND (
@@ -182,6 +188,8 @@ func (q *Queries) ListScansByRepository(ctx context.Context, arg ListScansByRepo
 			&i.BaseSha,
 			&i.CheckRunID,
 			&i.Error,
+			&i.RepoPolicy,
+			&i.PolicyDecision,
 		); err != nil {
 			return nil, err
 		}

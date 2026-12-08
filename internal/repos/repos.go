@@ -45,6 +45,9 @@ type Store interface {
 // Service applies validation and business rules on top of a Store.
 type Service struct {
 	store Store
+	// Quota, when set, is checked before a repository is added (per-org
+	// repository limit); it returns a quota.ErrExceeded error.
+	Quota func(ctx context.Context, orgID uuid.UUID) error
 }
 
 // NewService builds a Service.
@@ -57,6 +60,11 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in CreateInput) (
 	in, err := normalise(in)
 	if err != nil {
 		return Repository{}, err
+	}
+	if s.Quota != nil {
+		if err := s.Quota(ctx, orgID); err != nil {
+			return Repository{}, err
+		}
 	}
 	return s.store.CreateRepository(ctx, orgID, in)
 }

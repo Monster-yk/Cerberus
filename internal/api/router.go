@@ -2,6 +2,8 @@
 package api
 
 import (
+	"github.com/Monster-yk/cerberus/internal/quota"
+	"github.com/Monster-yk/cerberus/internal/tenant"
 	"log/slog"
 	"net/http"
 
@@ -36,6 +38,20 @@ type Deps struct {
 	CORSOrigins []string
 	// RateLimiter is optional; nil disables rate limiting.
 	RateLimiter *httpx.RateLimiter
+	// OrgLimiter enforces per-org API quotas after authentication; nil disables it.
+	OrgLimiter *quota.Limiter
+}
+
+// tenantScope scopes database access for the rest of the request to the
+// principal's org, so Postgres row-level security backs up every org_id
+// filter in the queries.
+func tenantScope(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if org := auth.OrgID(r.Context()); org != uuid.Nil {
+			r = r.WithContext(tenant.With(r.Context(), org))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // NewRouter builds the full HTTP handler for the API.
@@ -98,6 +114,10 @@ func NewRouter(d Deps) http.Handler {
 			r.Use(d.Auth.Middleware)
 		} else {
 			r.Use(auth.Static(d.OrgID))
+		}
+		r.Use(tenantScope)
+		if d.OrgLimiter != nil {
+			r.Use(d.OrgLimiter.Middleware)
 		}
 		if d.Dashboard != nil {
 			dash{st: d.Dashboard, sessions: d.Auth}.mount(r)

@@ -60,7 +60,7 @@ type scanHandlers struct {
 // create queues a scan. A retry with the same Idempotency-Key returns the
 // original scan with 200 and Idempotent-Replayed: true instead of a new 201.
 func (h scanHandlers) create(w http.ResponseWriter, r *http.Request) {
-	if err := auth.Require(r.Context(), auth.RoleMember, "write"); err != nil {
+	if err := auth.Authorize(r.Context(), auth.ScansTrigger); err != nil {
 		writeError(w, r, err)
 		return
 	}

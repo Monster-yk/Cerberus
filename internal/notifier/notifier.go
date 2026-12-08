@@ -15,6 +15,7 @@ import (
 	"github.com/Monster-yk/cerberus/internal/diff"
 	"github.com/Monster-yk/cerberus/internal/finding"
 	"github.com/Monster-yk/cerberus/internal/github"
+	"github.com/Monster-yk/cerberus/internal/policy"
 	"github.com/Monster-yk/cerberus/internal/queue"
 	"github.com/Monster-yk/cerberus/internal/report"
 	"github.com/Monster-yk/cerberus/internal/retry"
@@ -64,8 +65,10 @@ type Notifier struct {
 	// Alerter, when set, is told about scans that fail policy (Slack/email).
 	Alerter   Alerter
 	PublicURL string // dashboard base URL for links in alerts
-	Logger    *slog.Logger
-	Now       func() time.Time
+	// Policies, when set, evaluates Rego policies; violations fail the check.
+	Policies *Policies
+	Logger   *slog.Logger
+	Now      func() time.Time
 }
 
 // Handle implements queue.Handler. Both events are safe to redeliver.
@@ -153,10 +156,16 @@ func (n *Notifier) completed(ctx context.Context, rep store.ScanReport) error {
 			n.Logger.Warn("dependency diff failed", "scan_id", scan.ID, "err", err)
 		}
 	}
+	var decision *policy.Decision
+	if n.Policies != nil && scan.Status == "succeeded" {
+		if decision, err = n.Policies.Decide(ctx, rep, items, pr, haveDiff); err != nil {
+			n.Logger.Warn("policy evaluation failed", "scan_id", scan.ID, "err", err)
+		}
+	}
 	r := report.Build(report.Input{
 		Repo: rep.RepoFullName, CommitSHA: scan.CommitSha, PRNumber: pr,
 		ScanStatus: scan.Status, ScanError: scan.Error, FailOn: rep.FailOn,
-		HaveDiff: haveDiff, Items: items, DepChanges: changes,
+		HaveDiff: haveDiff, Items: items, DepChanges: changes, Policy: decision,
 	})
 
 	done := n.now().UTC()

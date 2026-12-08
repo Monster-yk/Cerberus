@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Monster-yk/cerberus/internal/finding"
+	"github.com/Monster-yk/cerberus/internal/policy"
 )
 
 func item(sev, file string, line int, isNew, changed bool) Item {
@@ -94,5 +95,20 @@ func TestSummaryListsDependencyChanges(t *testing.T) {
 	}})
 	if !strings.Contains(r.Summary, "2 dependency changes (1 new)") || !strings.Contains(r.Summary, "**axios**") || !strings.Contains(r.Summary, "| ⬆️ upgraded | qs (npm) | 6.7.0 | 6.11.0 |") {
 		t.Fatalf("summary:\n%s", r.Summary)
+	}
+}
+
+func TestPolicyViolationsFailTheCheck(t *testing.T) {
+	r := Build(Input{Repo: "o/r", PRNumber: 1, ScanStatus: "succeeded", FailOn: "never",
+		Policy: &policy.Decision{Allow: false, Violations: []policy.Violation{{Policy: "no-kev", Message: "x@1 is <b>exploited</b>"}}}})
+	if r.Conclusion != "failure" || r.Title != "1 policy violation" {
+		t.Fatalf("%s / %s", r.Conclusion, r.Title)
+	}
+	if !strings.Contains(r.Summary, "### Policy violations") || strings.Contains(r.Summary, "<b>") {
+		t.Fatalf("summary: %s", r.Summary)
+	}
+	r = Build(Input{Repo: "o/r", ScanStatus: "succeeded", FailOn: "never", Policy: &policy.Decision{Allow: true}})
+	if r.Conclusion != "success" {
+		t.Fatal(r.Conclusion)
 	}
 }

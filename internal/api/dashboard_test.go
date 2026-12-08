@@ -71,14 +71,16 @@ func (f *fakeDash) SaveNotificationSettings(_ context.Context, _ uuid.UUID, n st
 	return nil
 }
 
-func dashRouter(f *fakeDash, role string) http.Handler {
+func dashRouter(f *fakeDash, role string) http.Handler { return dashRouterFor(f, f.org, role) }
+
+func dashRouterFor(st DashboardStore, org uuid.UUID, role string) http.Handler {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.With(req.Context(), auth.Principal{OrgID: f.org, Role: role})))
+			next.ServeHTTP(w, req.WithContext(auth.With(req.Context(), auth.Principal{OrgID: org, Role: role})))
 		})
 	})
-	dash{st: f}.mount(r)
+	dash{st: st}.mount(r)
 	return r
 }
 

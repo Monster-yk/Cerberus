@@ -17,6 +17,9 @@ const RulesPage = lazy(() => import('@/features/rules/RulesPage'))
 const NotificationsPage = lazy(() => import('@/features/admin/NotificationsPage'))
 const APIKeysPage = lazy(() => import('@/features/admin/APIKeysPage'))
 const AuditPage = lazy(() => import('@/features/admin/AuditPage'))
+const RiskPage = lazy(() => import('@/features/governance/RiskPage'))
+const PoliciesPage = lazy(() => import('@/features/governance/PoliciesPage'))
+const MembersPage = lazy(() => import('@/features/governance/MembersPage'))
 const NotFound = () => <p className="text-slate-500">Page not found.</p>
 
 const page = (el: React.ReactNode) => <Suspense fallback={<Skeleton rows={6} />}>{el}</Suspense>
@@ -42,6 +45,9 @@ export const routes = [
       { path: 'settings/notifications', element: page(<NotificationsPage />) },
       { path: 'settings/api-keys', element: page(<APIKeysPage />) },
       { path: 'settings/audit', element: page(<AuditPage />) },
+      { path: 'risk', element: page(<RiskPage />) },
+      { path: 'policies', element: page(<PoliciesPage />) },
+      { path: 'settings/members', element: page(<MembersPage />) },
       { path: '*', element: <NotFound /> },
     ],
   },

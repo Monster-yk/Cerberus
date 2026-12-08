@@ -129,6 +129,17 @@ type Installation struct {
 	UpdatedAt    time.Time
 }
 
+type Invitation struct {
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	GithubLogin string
+	Role        string
+	InvitedBy   *uuid.UUID
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+	AcceptedAt  *time.Time
+}
+
 type KevEntry struct {
 	Cve        string
 	Vendor     string
@@ -162,6 +173,15 @@ type Org struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	GithubAccountID *int64
+	BuiltinPolicies bool
+}
+
+type OrgQuota struct {
+	OrgID       uuid.UUID
+	ScansPerDay *int32
+	MaxRepos    *int32
+	ApiRpm      *int32
+	UpdatedAt   time.Time
 }
 
 type Outbox struct {
@@ -172,6 +192,15 @@ type Outbox struct {
 	Attempts    int32
 	CreatedAt   time.Time
 	PublishedAt *time.Time
+}
+
+type Policy struct {
+	OrgID     uuid.UUID
+	Name      string
+	Source    string
+	Enabled   bool
+	UpdatedBy *uuid.UUID
+	UpdatedAt time.Time
 }
 
 type Repository struct {
@@ -188,6 +217,7 @@ type Repository struct {
 	FailOn          string
 	EnabledScanners []string
 	IgnoredPaths    []string
+	Tags            []string
 }
 
 type RuleSetting struct {
@@ -215,6 +245,8 @@ type Scan struct {
 	BaseSha        string
 	CheckRunID     *int64
 	Error          string
+	RepoPolicy     *string
+	PolicyDecision []byte
 }
 
 type ScanArtifact struct {

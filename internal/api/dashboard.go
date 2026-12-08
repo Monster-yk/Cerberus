@@ -90,6 +90,37 @@ func (h dash) mount(r chi.Router) {
 	r.Put("/repositories/{id}/settings", h.putRepoSettings)
 	r.Put("/repositories/{id}/rules/{rule}", h.putRule)
 	r.Get("/rules", h.rules)
+	if ts, ok := h.st.(TenancyStore); ok {
+		tenancy{dash: h, ts: ts}.mount(r)
+	}
+	if gs, ok := h.st.(GovernanceStore); ok {
+		governance{dash: h, gs: gs}.mount(r)
+	}
+}
+
+// findingFilter parses the shared findings query parameters.
+func findingFilter(r *http.Request) (store.FindingFilter, error) {
+	f := store.FindingFilter{OrgID: auth.OrgID(r.Context()), Query: r.URL.Query().Get("q"), Sort: r.URL.Query().Get("sort")}
+	var err error
+	if f.ScanID, err = optUUID(r, "scan_id"); err == nil {
+		f.RepositoryID, err = optUUID(r, "repository_id")
+	}
+	if err == nil {
+		f.Severity, err = listParam(r, "severity", severities)
+	}
+	if err == nil {
+		f.Status, err = listParam(r, "status", store.TriageStatuses)
+	}
+	if err == nil {
+		f.Scanner, err = listParam(r, "scanner", nil)
+	}
+	if err == nil {
+		f.Limit, err = intParam(r, "limit", 50, 1, 500)
+	}
+	if err == nil {
+		f.Offset, err = intParam(r, "offset", 0, 0, 100000)
+	}
+	return f, err
 }
 
 // RuleInfo describes a built-in rule.
@@ -247,26 +278,7 @@ func (h dash) switchOrg(w http.ResponseWriter, r *http.Request) {
 // ---- findings ----
 
 func (h dash) listFindings(w http.ResponseWriter, r *http.Request) {
-	f := store.FindingFilter{OrgID: auth.OrgID(r.Context()), Query: r.URL.Query().Get("q"), Sort: r.URL.Query().Get("sort")}
-	var err error
-	if f.ScanID, err = optUUID(r, "scan_id"); err == nil {
-		f.RepositoryID, err = optUUID(r, "repository_id")
-	}
-	if err == nil {
-		f.Severity, err = listParam(r, "severity", severities)
-	}
-	if err == nil {
-		f.Status, err = listParam(r, "status", store.TriageStatuses)
-	}
-	if err == nil {
-		f.Scanner, err = listParam(r, "scanner", nil)
-	}
-	if err == nil {
-		f.Limit, err = intParam(r, "limit", 50, 1, 500)
-	}
-	if err == nil {
-		f.Offset, err = intParam(r, "offset", 0, 0, 100000)
-	}
+	f, err := findingFilter(r)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -312,7 +324,7 @@ func (in triageRequest) validate() error {
 }
 
 func (h dash) triage(w http.ResponseWriter, r *http.Request) {
-	if err := auth.Require(r.Context(), auth.RoleMember, "write"); err != nil {
+	if err := auth.Authorize(r.Context(), auth.FindingsTriage); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -346,7 +358,7 @@ func (h dash) triage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h dash) bulkTriage(w http.ResponseWriter, r *http.Request) {
-	if err := auth.Require(r.Context(), auth.RoleMember, "write"); err != nil {
+	if err := auth.Authorize(r.Context(), auth.FindingsTriage); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -557,7 +569,7 @@ func (h dash) packages(w http.ResponseWriter, r *http.Request) {
 // ---- audit, keys, settings ----
 
 func (h dash) audit(w http.ResponseWriter, r *http.Request) {
-	if err := auth.Require(r.Context(), auth.RoleAdmin, "admin"); err != nil {
+	if err := auth.Authorize(r.Context(), auth.AuditRead); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -607,7 +619,7 @@ func (h dash) audit(w http.ResponseWriter, r *http.Request) {
 var keyScopes = map[string]bool{"read": true, "write": true, "admin": true}
 
 func (h dash) listKeys(w http.ResponseWriter, r *http.Request) {
-	if err := auth.Require(r.Context(), auth.RoleAdmin, "admin"); err != nil {
+	if err := auth.Authorize(r.Context(), auth.KeysManage); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -634,7 +646,7 @@ func (h dash) listKeys(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h dash) createKey(w http.ResponseWriter, r *http.Request) {
-	if err := auth.Require(r.Context(), auth.RoleAdmin, "admin"); err != nil {
+	if err := auth.Authorize(r.Context(), auth.KeysManage); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -685,7 +697,7 @@ func (h dash) createKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h dash) revokeKey(w http.ResponseWriter, r *http.Request) {
-	if err := auth.Require(r.Context(), auth.RoleAdmin, "admin"); err != nil {
+	if err := auth.Authorize(r.Context(), auth.KeysManage); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -722,7 +734,7 @@ func (h dash) getNotifications(w http.ResponseWriter, r *http.Request) {
 var emailRE = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 
 func (h dash) putNotifications(w http.ResponseWriter, r *http.Request) {
-	if err := auth.Require(r.Context(), auth.RoleAdmin, "admin"); err != nil {
+	if err := auth.Authorize(r.Context(), auth.NotifyWrite); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -789,7 +801,7 @@ func (h dash) getRepoSettings(w http.ResponseWriter, r *http.Request) {
 var failOnValues = map[string]bool{"critical": true, "high": true, "medium": true, "low": true, "info": true, "never": true}
 
 func (h dash) putRepoSettings(w http.ResponseWriter, r *http.Request) {
-	if err := auth.Require(r.Context(), auth.RoleAdmin, "admin"); err != nil {
+	if err := auth.Authorize(r.Context(), auth.ReposSettings); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -822,7 +834,7 @@ func (h dash) putRepoSettings(w http.ResponseWriter, r *http.Request) {
 var ruleIDRE = regexp.MustCompile(`^[A-Za-z0-9._:/-]{1,200}$`)
 
 func (h dash) putRule(w http.ResponseWriter, r *http.Request) {
-	if err := auth.Require(r.Context(), auth.RoleAdmin, "admin"); err != nil {
+	if err := auth.Authorize(r.Context(), auth.RulesWrite); err != nil {
 		writeError(w, r, err)
 		return
 	}

@@ -71,6 +71,8 @@ type RepoExistsFunc func(ctx context.Context, orgID, repoID uuid.UUID) error
 type Service struct {
 	store      Store
 	repoExists RepoExistsFunc
+	// Quota, when set, is checked before a scan is created (scans per day).
+	Quota func(ctx context.Context, orgID uuid.UUID) error
 }
 
 // NewService builds a Service. repoExists guards against scanning another org's repository.
@@ -99,6 +101,11 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, in NewScan) (Scan
 
 	if err := s.repoExists(ctx, orgID, in.RepositoryID); err != nil {
 		return Scan{}, false, err
+	}
+	if s.Quota != nil {
+		if err := s.Quota(ctx, orgID); err != nil {
+			return Scan{}, false, err
+		}
 	}
 
 	scan, created, err := s.store.CreateScan(ctx, orgID, in)

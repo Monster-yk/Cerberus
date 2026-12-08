@@ -15,7 +15,7 @@ import (
 const createRepository = `-- name: CreateRepository :one
 INSERT INTO repositories (org_id, full_name, url, default_branch)
 VALUES ($1, $2, $3, $4)
-RETURNING id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on, enabled_scanners, ignored_paths
+RETURNING id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on, enabled_scanners, ignored_paths, tags
 `
 
 type CreateRepositoryParams struct {
@@ -47,6 +47,7 @@ func (q *Queries) CreateRepository(ctx context.Context, arg CreateRepositoryPara
 		&i.FailOn,
 		&i.EnabledScanners,
 		&i.IgnoredPaths,
+		&i.Tags,
 	)
 	return i, err
 }
@@ -70,7 +71,7 @@ func (q *Queries) DeleteRepository(ctx context.Context, arg DeleteRepositoryPara
 }
 
 const getRepository = `-- name: GetRepository :one
-SELECT id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on, enabled_scanners, ignored_paths FROM repositories
+SELECT id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on, enabled_scanners, ignored_paths, tags FROM repositories
 WHERE org_id = $1 AND id = $2
 `
 
@@ -96,12 +97,13 @@ func (q *Queries) GetRepository(ctx context.Context, arg GetRepositoryParams) (R
 		&i.FailOn,
 		&i.EnabledScanners,
 		&i.IgnoredPaths,
+		&i.Tags,
 	)
 	return i, err
 }
 
 const listRepositories = `-- name: ListRepositories :many
-SELECT id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on, enabled_scanners, ignored_paths FROM repositories
+SELECT id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on, enabled_scanners, ignored_paths, tags FROM repositories
 WHERE org_id = $1
   AND (
     $2::timestamptz IS NULL
@@ -147,6 +149,7 @@ func (q *Queries) ListRepositories(ctx context.Context, arg ListRepositoriesPara
 			&i.FailOn,
 			&i.EnabledScanners,
 			&i.IgnoredPaths,
+			&i.Tags,
 		); err != nil {
 			return nil, err
 		}
@@ -161,7 +164,7 @@ func (q *Queries) ListRepositories(ctx context.Context, arg ListRepositoriesPara
 const updateRepositoryFailOn = `-- name: UpdateRepositoryFailOn :one
 UPDATE repositories SET fail_on = $3, updated_at = now()
 WHERE org_id = $1 AND id = $2
-RETURNING id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on, enabled_scanners, ignored_paths
+RETURNING id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on, enabled_scanners, ignored_paths, tags
 `
 
 type UpdateRepositoryFailOnParams struct {
@@ -187,6 +190,7 @@ func (q *Queries) UpdateRepositoryFailOn(ctx context.Context, arg UpdateReposito
 		&i.FailOn,
 		&i.EnabledScanners,
 		&i.IgnoredPaths,
+		&i.Tags,
 	)
 	return i, err
 }

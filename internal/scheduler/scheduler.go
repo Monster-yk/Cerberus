@@ -3,11 +3,15 @@ package scheduler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Monster-yk/cerberus/internal/queue"
+	"github.com/Monster-yk/cerberus/internal/quota"
 	"github.com/Monster-yk/cerberus/internal/retry"
 	"github.com/Monster-yk/cerberus/internal/store"
 )
@@ -23,6 +27,9 @@ type Scheduler struct {
 	Scanners   []string
 	JobTimeout time.Duration
 	Logger     *slog.Logger
+	// Quota, when set, is checked before scheduling (scans per day). A
+	// request over quota is dropped and logged; it is not retried.
+	Quota func(ctx context.Context, orgID uuid.UUID) error
 }
 
 // Handle implements queue.Handler. Redelivery is safe: the request ID is the
@@ -34,6 +41,15 @@ func (s *Scheduler) Handle(ctx context.Context, m queue.Msg) error {
 	}
 	if req.Version != queue.Version {
 		return retry.Permanent(fmt.Errorf("unsupported ScanRequested version %d", req.Version))
+	}
+	if s.Quota != nil {
+		if err := s.Quota(ctx, req.OrgID); err != nil {
+			if errors.Is(err, quota.ErrExceeded) {
+				s.Logger.Warn("scan dropped: org over quota", "org_id", req.OrgID, "repo", req.Repo, "err", err)
+				return nil
+			}
+			return err
+		}
 	}
 	res, err := s.Store.ScheduleScan(ctx, req, s.Scanners, s.JobTimeout)
 	if err != nil {

@@ -184,3 +184,33 @@ func TestUnknownScannerIsFinal(t *testing.T) {
 		t.Fatalf("%v", st.completed[0].err)
 	}
 }
+
+func TestReadRepoPolicyIgnoresSymlinksAndBigFiles(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, ".cerberus"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, ".cerberus", "policy.rego")
+	if _, ok := readRepoPolicy(dir); ok {
+		t.Fatal("missing file read")
+	}
+	if err := os.Symlink("/etc/passwd", p); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := readRepoPolicy(dir); ok {
+		t.Fatal("symlink followed")
+	}
+	_ = os.Remove(p)
+	if err := os.WriteFile(p, make([]byte, 70<<10), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := readRepoPolicy(dir); ok {
+		t.Fatal("oversized file read")
+	}
+	if err := os.WriteFile(p, []byte("package cerberus.repo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if src, ok := readRepoPolicy(dir); !ok || src != "package cerberus.repo" {
+		t.Fatal("regular file not read")
+	}
+}

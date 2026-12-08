@@ -9,9 +9,12 @@ const nav = [
   { to: '/repositories', label: 'Repositories' },
   { to: '/scans', label: 'Scans' },
   { to: '/findings', label: 'Findings' },
+  { to: '/risk', label: 'Risk' },
   { to: '/rules', label: 'Rules' },
+  { to: '/policies', label: 'Policies' },
 ]
 const adminNav = [
+  { to: '/settings/members', label: 'Members' },
   { to: '/settings/notifications', label: 'Notifications' },
   { to: '/settings/api-keys', label: 'API keys' },
   { to: '/settings/audit', label: 'Audit log' },

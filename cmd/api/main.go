@@ -4,6 +4,8 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/Monster-yk/cerberus/internal/quota"
+	"github.com/google/uuid"
 	"log/slog"
 	"net"
 	"net/http"
@@ -73,7 +75,9 @@ func run() error {
 
 	// Services (handler -> service -> store)
 	repoSvc := repos.NewService(st)
+	repoSvc.Quota = func(ctx context.Context, org uuid.UUID) error { return st.CheckRepoQuota(ctx, org, quota.Defaults) }
 	scanSvc := scans.NewService(st, st.RepositoryExists)
+	scanSvc.Quota = func(ctx context.Context, org uuid.UUID) error { return st.CheckScanQuota(ctx, org, quota.Defaults) }
 
 	var limiter *httpx.RateLimiter
 	if cfg.RateLimitRPS > 0 {
@@ -91,6 +95,7 @@ func run() error {
 		Web:         web.Handler(),
 		CORSOrigins: cfg.CORSOrigins,
 		RateLimiter: limiter,
+		OrgLimiter:  quota.NewLimiter(st),
 	}
 	if cfg.AuthMode == "github" {
 		deps.Auth = &auth.Manager{Store: st, IdleTimeout: cfg.SessionIdle, MaxAge: cfg.SessionMaxAge, Insecure: cfg.SessionInsecure}

@@ -4,9 +4,14 @@ package store
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Monster-yk/cerberus/internal/tenant"
 )
 
 // PoolOptions tunes the connection pool. Zero values pick sensible defaults.
@@ -28,6 +33,8 @@ func NewPool(ctx context.Context, url string, opts PoolOptions) (*pgxpool.Pool, 
 	}
 	cfg.MaxConnIdleTime = 5 * time.Minute
 	cfg.HealthCheckPeriod = 30 * time.Second
+	cfg.PrepareConn = scopeConn
+	cfg.BeforeClose = func(c *pgx.Conn) { connOrg.Delete(c) }
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -41,4 +48,27 @@ func NewPool(ctx context.Context, url string, opts PoolOptions) (*pgxpool.Pool, 
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
 	return pool, nil
+}
+
+// connOrg remembers which org each pooled connection is scoped to, so the
+// common case (same scope as last time) costs no round trip.
+var connOrg sync.Map // *pgx.Conn -> uuid.UUID (uuid.Nil = system scope)
+
+// scopeConn sets app.current_org for row-level security from the context:
+// a tenant request sees only its org; no tenant means system scope.
+func scopeConn(ctx context.Context, c *pgx.Conn) (bool, error) {
+	want, _ := tenant.From(ctx)
+	if prev, ok := connOrg.Load(c); ok && prev.(uuid.UUID) == want {
+		return true, nil
+	}
+	val := ""
+	if want != uuid.Nil {
+		val = want.String()
+	}
+	if _, err := c.Exec(ctx, "SELECT set_config('app.current_org', $1, false)", val); err != nil {
+		connOrg.Delete(c)
+		return false, err // destroy the connection rather than risk a wrong scope
+	}
+	connOrg.Store(c, want)
+	return true, nil
 }

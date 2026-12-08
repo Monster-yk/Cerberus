@@ -105,7 +105,7 @@ SET org_id = EXCLUDED.org_id,
     installation_id = EXCLUDED.installation_id,
     private = EXCLUDED.private,
     updated_at = now()
-RETURNING id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on, enabled_scanners, ignored_paths
+RETURNING id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on, enabled_scanners, ignored_paths, tags
 `
 
 type UpsertGitHubRepositoryParams struct {
@@ -143,6 +143,7 @@ func (q *Queries) UpsertGitHubRepository(ctx context.Context, arg UpsertGitHubRe
 		&i.FailOn,
 		&i.EnabledScanners,
 		&i.IgnoredPaths,
+		&i.Tags,
 	)
 	return i, err
 }

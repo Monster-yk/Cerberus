@@ -267,6 +267,7 @@ type ScanReport struct {
 	RepoFullName   string
 	InstallationID int64
 	FailOn         string
+	RepoTags       []string
 }
 
 // GetScanReport loads a scan with its repository settings.
@@ -279,7 +280,7 @@ func (s *Store) GetScanReport(ctx context.Context, scanID uuid.UUID) (ScanReport
 	if err != nil {
 		return ScanReport{}, mapErr(err)
 	}
-	r := ScanReport{Scan: sc, RepoFullName: repo.FullName, FailOn: repo.FailOn}
+	r := ScanReport{Scan: sc, RepoFullName: repo.FullName, FailOn: repo.FailOn, RepoTags: repo.Tags}
 	if repo.InstallationID != nil {
 		r.InstallationID = *repo.InstallationID
 	}

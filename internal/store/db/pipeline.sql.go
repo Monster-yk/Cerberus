@@ -65,7 +65,7 @@ INSERT INTO scans (org_id, repository_id, commit_sha, trigger, idempotency_key,
                    pr_number, head_ref, base_ref, base_sha)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (org_id, idempotency_key) DO NOTHING
-RETURNING id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error
+RETURNING id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error, repo_policy, policy_decision
 `
 
 type CreatePipelineScanParams struct {
@@ -113,6 +113,8 @@ func (q *Queries) CreatePipelineScan(ctx context.Context, arg CreatePipelineScan
 		&i.BaseSha,
 		&i.CheckRunID,
 		&i.Error,
+		&i.RepoPolicy,
+		&i.PolicyDecision,
 	)
 	return i, err
 }
@@ -174,7 +176,7 @@ func (q *Queries) FinishScanJob(ctx context.Context, arg FinishScanJobParams) er
 }
 
 const getRepositoryByID = `-- name: GetRepositoryByID :one
-SELECT id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on, enabled_scanners, ignored_paths FROM repositories WHERE id = $1
+SELECT id, org_id, full_name, url, default_branch, created_at, updated_at, github_id, installation_id, private, fail_on, enabled_scanners, ignored_paths, tags FROM repositories WHERE id = $1
 `
 
 func (q *Queries) GetRepositoryByID(ctx context.Context, id uuid.UUID) (Repository, error) {
@@ -194,12 +196,13 @@ func (q *Queries) GetRepositoryByID(ctx context.Context, id uuid.UUID) (Reposito
 		&i.FailOn,
 		&i.EnabledScanners,
 		&i.IgnoredPaths,
+		&i.Tags,
 	)
 	return i, err
 }
 
 const getScanByID = `-- name: GetScanByID :one
-SELECT id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error FROM scans WHERE id = $1
+SELECT id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error, repo_policy, policy_decision FROM scans WHERE id = $1
 `
 
 func (q *Queries) GetScanByID(ctx context.Context, id uuid.UUID) (Scan, error) {
@@ -223,6 +226,8 @@ func (q *Queries) GetScanByID(ctx context.Context, id uuid.UUID) (Scan, error) {
 		&i.BaseSha,
 		&i.CheckRunID,
 		&i.Error,
+		&i.RepoPolicy,
+		&i.PolicyDecision,
 	)
 	return i, err
 }
@@ -271,7 +276,7 @@ type InsertFindingsParams struct {
 }
 
 const latestBaselineScan = `-- name: LatestBaselineScan :one
-SELECT id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error FROM scans
+SELECT id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error, repo_policy, policy_decision FROM scans
 WHERE repository_id = $1 AND pr_number IS NULL AND status = 'succeeded'
 ORDER BY created_at DESC
 LIMIT 1
@@ -298,6 +303,8 @@ func (q *Queries) LatestBaselineScan(ctx context.Context, repositoryID uuid.UUID
 		&i.BaseSha,
 		&i.CheckRunID,
 		&i.Error,
+		&i.RepoPolicy,
+		&i.PolicyDecision,
 	)
 	return i, err
 }
@@ -363,7 +370,7 @@ func (q *Queries) LockOrgJobs(ctx context.Context, orgID uuid.UUID) error {
 }
 
 const lockScan = `-- name: LockScan :one
-SELECT id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error FROM scans WHERE id = $1 FOR UPDATE
+SELECT id, org_id, repository_id, commit_sha, status, trigger, idempotency_key, started_at, finished_at, created_at, updated_at, pr_number, head_ref, base_ref, base_sha, check_run_id, error, repo_policy, policy_decision FROM scans WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockScan(ctx context.Context, id uuid.UUID) (Scan, error) {
@@ -387,6 +394,8 @@ func (q *Queries) LockScan(ctx context.Context, id uuid.UUID) (Scan, error) {
 		&i.BaseSha,
 		&i.CheckRunID,
 		&i.Error,
+		&i.RepoPolicy,
+		&i.PolicyDecision,
 	)
 	return i, err
 }

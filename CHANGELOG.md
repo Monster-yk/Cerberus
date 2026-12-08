@@ -6,6 +6,26 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-08
+
+Phase 8 checkpoint: tenancy, policy as code and risk.
+
+### Added
+- Postgres row-level security on every tenant table, scoped per connection
+  from the request's org; isolation tests with a non-superuser role.
+- Permission matrix (`auth.Can`/`Authorize`) used by every handler, members
+  and roles API, invitations by GitHub username accepted at login, last-owner
+  protection.
+- Per-org quotas: API requests per minute, scans per day, repositories.
+- Open Policy Agent: built-in Rego policies (secrets, KEV, licences, new SAST
+  findings), org policies with an editor and evaluator, repository
+  `.cerberus/policy.rego`, sandboxed built-ins and deadlines; policy
+  violations fail the check and are listed in the PR comment.
+- Risk scores 0-100 with explanations, repository/org aggregation, a
+  fix-first list, SLA due dates and overdue flags, repository risk tags.
+- CSV and printable HTML reports; Risk, Policies and Members pages.
+- Docs: ADR 0005, tenancy, policy and risk model.
+
 ## [0.6.0] - 2026-12-07
 
 Phase 7 checkpoint: static analysis (SAST).

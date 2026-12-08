@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Monster-yk/cerberus/internal/finding"
+	"github.com/Monster-yk/cerberus/internal/risk"
 	"strings"
 	"time"
 
@@ -271,7 +273,38 @@ type FindingRow struct {
 	CreatedAt     time.Time `json:"created_at"`
 	// Trace is the data-flow path for SAST findings; only GetFinding fills it.
 	Trace json.RawMessage `json:"trace,omitempty"`
+	// Risk and SLA, computed from the finding, its repository's tags and
+	// when the issue was first seen in the repository.
+	FirstSeenAt time.Time   `json:"first_seen_at"`
+	RiskScore   int         `json:"risk_score"`
+	Risk        *risk.Score `json:"risk,omitempty"` // breakdown; detail endpoint only
+	DueAt       *time.Time  `json:"due_at"`
+	Overdue     bool        `json:"overdue"`
+	repoTags    []string
 }
+
+// enrich fills risk and SLA fields.
+func (x *FindingRow) enrich(now time.Time, detail bool) {
+	f := finding.Finding{Scanner: x.Scanner, RuleID: x.RuleID, Severity: x.Severity, Message: x.Message, Remediation: x.Remediation}
+	if len(x.Trace) > 2 {
+		f.Trace = []finding.TraceStep{{}}
+	}
+	sc := risk.Compute(risk.FromFinding(f, x.repoTags))
+	x.RiskScore = sc.Total
+	if detail {
+		x.Risk = &sc
+	}
+	if x.FirstSeenAt.IsZero() {
+		x.FirstSeenAt = x.CreatedAt
+	}
+	if due, ok := risk.Due(x.Severity, x.FirstSeenAt); ok {
+		x.DueAt = &due
+		x.Overdue = risk.Overdue(x.Severity, x.Status, x.FirstSeenAt, now)
+	}
+}
+
+// firstSeenSQL is when this issue (repository + fingerprint) first appeared.
+const firstSeenSQL = `(SELECT min(f0.created_at) FROM findings f0 WHERE f0.repository_id = f.repository_id AND f0.fingerprint = f.fingerprint)`
 
 // ListFindings returns one page and the total count. The SQL is built from
 // fixed fragments and placeholders only; user input never becomes SQL text.
@@ -332,7 +365,8 @@ func (s *Store) ListFindings(ctx context.Context, f FindingFilter) ([]FindingRow
 		return nil, 0, mapErr(err)
 	}
 	sql := `SELECT f.id, f.scan_id, f.repository_id, r.full_name, f.scanner, f.rule_id, f.severity, f.title, f.file_path,
-		f.line, f.end_line, f.snippet, f.message, f.remediation, f.cwe, f.fingerprint, f.status, f.is_new, f.on_changed_line, f.created_at
+		f.line, f.end_line, f.snippet, f.message, f.remediation, f.cwe, f.fingerprint, f.status, f.is_new, f.on_changed_line, f.created_at,
+		` + firstSeenSQL + `, r.tags
 		FROM findings f JOIN repositories r ON r.id = f.repository_id
 		WHERE ` + cond + ` ORDER BY ` + order + ` LIMIT ` + arg(limit) + ` OFFSET ` + arg(f.Offset)
 	rows, err := s.pool.Query(ctx, sql, args...)
@@ -342,7 +376,9 @@ func (s *Store) ListFindings(ctx context.Context, f FindingFilter) ([]FindingRow
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (FindingRow, error) {
 		var x FindingRow
 		err := r.Scan(&x.ID, &x.ScanID, &x.RepositoryID, &x.Repository, &x.Scanner, &x.RuleID, &x.Severity, &x.Title, &x.File,
-			&x.Line, &x.EndLine, &x.Snippet, &x.Message, &x.Remediation, &x.CWE, &x.Fingerprint, &x.Status, &x.IsNew, &x.OnChangedLine, &x.CreatedAt)
+			&x.Line, &x.EndLine, &x.Snippet, &x.Message, &x.Remediation, &x.CWE, &x.Fingerprint, &x.Status, &x.IsNew, &x.OnChangedLine, &x.CreatedAt,
+			&x.FirstSeenAt, &x.repoTags)
+		x.enrich(time.Now(), false)
 		return x, err
 	})
 	return out, total, mapErr(err)
@@ -366,7 +402,8 @@ func (s *Store) GetFinding(ctx context.Context, orgID, id uuid.UUID) (FindingRow
 
 func (s *Store) listByID(ctx context.Context, orgID, id uuid.UUID) ([]FindingRow, int, error) {
 	rows, err := s.pool.Query(ctx, `SELECT f.id, f.scan_id, f.repository_id, r.full_name, f.scanner, f.rule_id, f.severity, f.title, f.file_path,
-		f.line, f.end_line, f.snippet, f.message, f.remediation, f.cwe, f.fingerprint, f.status, f.is_new, f.on_changed_line, f.created_at, f.trace
+		f.line, f.end_line, f.snippet, f.message, f.remediation, f.cwe, f.fingerprint, f.status, f.is_new, f.on_changed_line, f.created_at, f.trace,
+		`+firstSeenSQL+`, r.tags
 		FROM findings f JOIN repositories r ON r.id = f.repository_id WHERE f.org_id = $1 AND f.id = $2`, orgID, id)
 	if err != nil {
 		return nil, 0, mapErr(err)
@@ -375,10 +412,12 @@ func (s *Store) listByID(ctx context.Context, orgID, id uuid.UUID) ([]FindingRow
 		var x FindingRow
 		var trace []byte
 		err := r.Scan(&x.ID, &x.ScanID, &x.RepositoryID, &x.Repository, &x.Scanner, &x.RuleID, &x.Severity, &x.Title, &x.File,
-			&x.Line, &x.EndLine, &x.Snippet, &x.Message, &x.Remediation, &x.CWE, &x.Fingerprint, &x.Status, &x.IsNew, &x.OnChangedLine, &x.CreatedAt, &trace)
+			&x.Line, &x.EndLine, &x.Snippet, &x.Message, &x.Remediation, &x.CWE, &x.Fingerprint, &x.Status, &x.IsNew, &x.OnChangedLine, &x.CreatedAt, &trace,
+			&x.FirstSeenAt, &x.repoTags)
 		if len(trace) > 0 {
 			x.Trace = trace
 		}
+		x.enrich(time.Now(), true)
 		return x, err
 	})
 	return out, len(out), mapErr(err)

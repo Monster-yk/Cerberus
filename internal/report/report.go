@@ -4,6 +4,7 @@ package report
 
 import (
 	"fmt"
+	"github.com/Monster-yk/cerberus/internal/policy"
 	"sort"
 	"strings"
 
@@ -41,6 +42,8 @@ type Input struct {
 	// DepChanges lists dependencies added/removed/changed versus the
 	// default branch (empty when no dependency scan ran or nothing changed).
 	DepChanges []DepChange
+	// Policy is the Rego policy decision; nil when policies are not configured.
+	Policy *policy.Decision
 }
 
 // DepChange is one dependency difference between the base and this scan.
@@ -88,6 +91,13 @@ func Build(in Input) Report {
 	case in.ScanStatus == "failed":
 		// Don't block merges on our own failures, but make them visible.
 		r.Conclusion, r.Title = "neutral", "Scan incomplete"
+	case in.Policy != nil && !in.Policy.Allow:
+		r.Conclusion = "failure"
+		n := len(in.Policy.Violations)
+		r.Title = fmt.Sprintf("%d policy violation%s", n, plural(n))
+		if blocking > 0 {
+			r.Title += fmt.Sprintf(", %d blocking finding%s", blocking, plural(blocking))
+		}
 	case blocking > 0:
 		r.Conclusion = "failure"
 		r.Title = fmt.Sprintf("%d blocking finding%s", blocking, plural(blocking))
@@ -169,6 +179,14 @@ func summary(in Input, r Report, introduced, existing []Item, blocking int) stri
 		b.WriteString("Merges are never blocked for this repository (`fail_on: never`).\n\n")
 	} else if blocking > 0 {
 		fmt.Fprintf(&b, "**%d** finding%s at or above `%s` must be fixed before merging.\n\n", blocking, plural(blocking), threshold)
+	}
+
+	if in.Policy != nil && len(in.Policy.Violations) > 0 {
+		b.WriteString("### Policy violations\n\n")
+		for _, v := range in.Policy.Violations {
+			fmt.Fprintf(&b, "- **%s**: %s\n", escape(nonEmptyStr(v.Policy, "policy")), escape(v.Message))
+		}
+		b.WriteString("\n")
 	}
 
 	if len(introduced) > 0 {
@@ -279,4 +297,11 @@ func plural(n int) string {
 		return ""
 	}
 	return "s"
+}
+
+func nonEmptyStr(a, b string) string {
+	if a == "" {
+		return b
+	}
+	return a
 }

@@ -600,6 +600,217 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /v1/members:
+    get:
+      tags: [members]
+      summary: List organisation members
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
+  /v1/members/{user_id}:
+    parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [members]
+      summary: Change a member's role (owners only grant or touch owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "204": { description: Done. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [members]
+      summary: Remove a member (the last owner cannot be removed)
+      responses:
+        "204": { description: Done. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/invitations:
+    get:
+      tags: [members]
+      summary: List invitations
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
+    post:
+      tags: [members]
+      summary: Invite a GitHub user; accepted at their next login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "201": { description: Done. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/invitations/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    delete:
+      tags: [members]
+      summary: Revoke an open invitation
+      responses:
+        "204": { description: Done. }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/quotas:
+    get:
+      tags: [admin]
+      summary: Org quotas (overrides, defaults, effective)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
+    put:
+      tags: [admin]
+      summary: Set quota overrides (owner); 0 = default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "204": { description: Done. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/permissions:
+    get:
+      tags: [admin]
+      summary: Permission matrix and what the caller may do
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
+  /v1/policies:
+    get:
+      tags: [policy]
+      summary: Org Rego policies and the built-in ones
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
+  /v1/policies/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,62}\\.rego$' }
+    put:
+      tags: [policy]
+      summary: Create or replace a policy (compiled first)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "204": { description: Done. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { description: The policy does not compile; errors carry file, line, col and message. }
+    delete:
+      tags: [policy]
+      summary: Delete a policy
+      responses:
+        "204": { description: Done. }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/policy-settings:
+    put:
+      tags: [policy]
+      summary: Turn the built-in policies on or off
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "204": { description: Done. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/policies/evaluate:
+    post:
+      tags: [policy]
+      summary: Evaluate a policy against sample input (editor)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
+        "422": { description: The policy does not compile; errors carry file, line, col and message. }
+  /v1/repositories/{id}/tags:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      tags: [repositories]
+      summary: Set risk tags (internet-facing, internal, critical-asset, ...)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "204": { description: Done. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/risk:
+    get:
+      tags: [risk]
+      summary: Org and per-repository risk, overdue counts and the fix-first list
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
+  /v1/reports/findings.csv:
+    get:
+      tags: [risk]
+      summary: Findings as CSV (same filters as /v1/findings)
+      responses:
+        "200":
+          description: CSV
+          content:
+            text/csv:
+              schema: { type: string }
+  /v1/reports/summary.html:
+    get:
+      tags: [risk]
+      summary: Printable HTML report (print to PDF)
+      responses:
+        "200":
+          description: HTML
+          content:
+            text/html:
+              schema: { type: string }
+
 components:
   parameters:
     ID:
@@ -800,6 +1011,23 @@ components:
         is_new: { type: boolean }
         on_changed_line: { type: boolean }
         created_at: { type: string, format: date-time }
+        first_seen_at: { type: string, format: date-time }
+        risk_score: { type: integer, minimum: 0, maximum: 100 }
+        risk:
+          type: object
+          description: Score breakdown (detail endpoint only).
+          properties:
+            total: { type: integer }
+            factors:
+              type: array
+              items:
+                type: object
+                properties:
+                  name: { type: string }
+                  points: { type: number }
+                  reason: { type: string }
+        due_at: { type: string, format: date-time, nullable: true }
+        overdue: { type: boolean }
         trace:
           type: array
           description: Source-to-sink data-flow path (SAST taint findings, detail endpoint only). Snippets are untrusted text.

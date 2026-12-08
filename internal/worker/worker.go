@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/google/uuid"
@@ -30,6 +31,29 @@ type Store interface {
 	IsScanCancelled(ctx context.Context, scanID uuid.UUID) (bool, error)
 }
 
+// RepoPolicySink stores a repository-supplied policy on its scan.
+type RepoPolicySink interface {
+	SetScanRepoPolicy(ctx context.Context, scanID uuid.UUID, src string) error
+}
+
+// RepoPolicyPath is where a repository keeps its own Rego policy.
+const RepoPolicyPath = ".cerberus/policy.rego"
+
+// readRepoPolicy reads the repository's policy file. The checkout is
+// hostile: only a regular file (not a symlink) under the size cap counts.
+func readRepoPolicy(dir string) (string, bool) {
+	p := filepath.Join(dir, filepath.FromSlash(RepoPolicyPath))
+	fi, err := os.Lstat(p)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > 64<<10 {
+		return "", false
+	}
+	b, err := os.ReadFile(p) //nolint:gosec // path is fixed under the job's workspace
+	if err != nil {
+		return "", false
+	}
+	return string(b), true
+}
+
 // Settings loads per-repository settings from the dashboard (optional).
 type Settings interface {
 	GetRepoSettings(ctx context.Context, orgID, repoID uuid.UUID) (store.RepoSettings, error)
@@ -42,10 +66,13 @@ type Fetcher interface {
 
 // Worker handles ScanJob messages.
 type Worker struct {
-	Store       Store
-	Fetcher     Fetcher
-	Scanners    *scanner.Registry
-	Settings    Settings // nil = no dashboard settings, only .cerberus.yml
+	Store    Store
+	Fetcher  Fetcher
+	Scanners *scanner.Registry
+	Settings Settings // nil = no dashboard settings, only .cerberus.yml
+	// RepoPolicy, when set, receives the repository's .cerberus/policy.rego
+	// (once per scan) so the notifier can evaluate it.
+	RepoPolicy  RepoPolicySink
 	Logger      *slog.Logger
 	OrgJobLimit int
 	MaxDeliver  int           // must match the consumer's MaxDeliver
@@ -138,6 +165,13 @@ func (w *Worker) run(ctx context.Context, job queue.ScanJob, log *slog.Logger) (
 		return nil, classify(ctx, cancelled, fmt.Errorf("fetch: %w", err))
 	}
 	eff, cfgErr := w.policy(ctx, job, ws.Src)
+	if w.RepoPolicy != nil && job.Scanner == "secrets" { // once per scan, from the always-on scanner
+		if src, ok := readRepoPolicy(ws.Src); ok {
+			if err := w.RepoPolicy.SetScanRepoPolicy(ctx, job.ScanID, src); err != nil {
+				log.Warn("save repository policy failed", "err", err)
+			}
+		}
+	}
 	if eff.Scanners != nil && !eff.Scanners[job.Scanner] {
 		log.Info("scanner disabled for repository")
 		return nil, nil

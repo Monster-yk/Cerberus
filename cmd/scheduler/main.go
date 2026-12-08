@@ -3,6 +3,8 @@ package main
 
 import (
 	"context"
+	"github.com/Monster-yk/cerberus/internal/quota"
+	"github.com/google/uuid"
 	"log/slog"
 
 	"github.com/Monster-yk/cerberus/internal/app"
@@ -40,7 +42,8 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		}
 	}()
 
-	s := &scheduler.Scheduler{Store: st, Scanners: cfg.Scanners, JobTimeout: cfg.JobTimeout, Logger: log}
+	s := &scheduler.Scheduler{Store: st, Scanners: cfg.Scanners, JobTimeout: cfg.JobTimeout, Logger: log,
+		Quota: func(ctx context.Context, org uuid.UUID) error { return st.CheckScanQuota(ctx, org, quota.Defaults) }}
 	log.Info("scheduler started", "scanners", cfg.Scanners)
 	return q.Consume(ctx, queue.ConsumeOptions{
 		Consumers:   []queue.ConsumerSpec{{Durable: "scheduler", Subject: queue.SubjectScanRequested, MaxDeliver: 10}},
