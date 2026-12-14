@@ -12,9 +12,7 @@
 for leaked secrets, vulnerable dependencies, insecure code and risky
 infrastructure, with results on the PR and in a dashboard.**
 
-<p align="center">
-  <img src="docs/assets/screenshots/dashboard-dark.png" alt="Cerberus dashboard" width="900">
-</p>
+
 
 - **Secrets**: 16 rules using Aho-Corasick prefiltering, entropy checks and live
   validation for GitHub tokens. About 286 MB/s on one core.
@@ -40,20 +38,7 @@ infrastructure, with results on the PR and in a dashboard.**
   metrics, Grafana dashboards, alert rules, a Helm chart with autoscaling,
   and signed releases.
 
-## Screenshots
-
-| Findings, filtered and triaged | Source-to-sink trace for a SAST finding |
-| --- | --- |
-| ![Findings](docs/assets/screenshots/findings-light.png) | ![Data-flow trace](docs/assets/screenshots/finding-trace-light.png) |
-| **Risk scores and SLAs** | **Scan history** |
-| ![Risk](docs/assets/screenshots/risk-dark.png) | ![Scans](docs/assets/screenshots/scans-dark.png) |
-| **Repositories** | **Policies as code (OPA)** |
-| ![Repositories](docs/assets/screenshots/repositories-light.png) | ![Policies](docs/assets/screenshots/policies-light.png) |
-
-Screenshots come from a seeded demo stack
-([web/e2e/demo-seed.sql](web/e2e/demo-seed.sql)). Run the **screenshots**
-workflow (Actions tab) to regenerate them, or run locally against a running API:
-`psql "$DATABASE_URL" -f web/e2e/demo-seed.sql && cd web && SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts --project=chromium`.
+ENSHOTS=1 npx playwright test e2e/screenshots.spec.ts --project=chromium`.
 
 ## Tech stack
 
