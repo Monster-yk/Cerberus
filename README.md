@@ -1,10 +1,20 @@
-# Cerberus
+<h1 align="center">Cerberus</h1>
+
+<p align="center">
+  <a href="https://github.com/Monster-yk/cerberus/actions/workflows/ci.yml"><img src="https://github.com/Monster-yk/cerberus/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Monster-yk/cerberus/releases"><img src="https://img.shields.io/github/v/release/Monster-yk/cerberus?include_prereleases" alt="Release"></a>
+  <img src="https://img.shields.io/github/go-mod/go-version/Monster-yk/cerberus" alt="Go version">
+  <img src="https://img.shields.io/badge/React-19-61dafb" alt="React 19">
+  <img src="https://img.shields.io/badge/Postgres-17-336791" alt="Postgres 17">
+</p>
 
 **Self-hosted application security for GitHub. Every pull request gets checked
 for leaked secrets, vulnerable dependencies, insecure code and risky
 infrastructure, with results on the PR and in a dashboard.**
 
-<!-- Demo GIF: docs/assets/demo.gif (record with the compose stack; see docs/demo-script.md) -->
+<p align="center">
+  <img src="docs/assets/screenshots/dashboard-dark.png" alt="Cerberus dashboard" width="900">
+</p>
 
 - **Secrets**: 16 rules using Aho-Corasick prefiltering, entropy checks and live
   validation for GitHub tokens. About 286 MB/s on one core.
@@ -29,6 +39,31 @@ infrastructure, with results on the PR and in a dashboard.**
 - **Operations**: OpenTelemetry traces from webhook to notifier, Prometheus
   metrics, Grafana dashboards, alert rules, a Helm chart with autoscaling,
   and signed releases.
+
+## Screenshots
+
+| Findings, filtered and triaged | Source-to-sink trace for a SAST finding |
+| --- | --- |
+| ![Findings](docs/assets/screenshots/findings-light.png) | ![Data-flow trace](docs/assets/screenshots/finding-trace-light.png) |
+| **Risk scores and SLAs** | **Scan history** |
+| ![Risk](docs/assets/screenshots/risk-dark.png) | ![Scans](docs/assets/screenshots/scans-dark.png) |
+| **Repositories** | **Policies as code (OPA)** |
+| ![Repositories](docs/assets/screenshots/repositories-light.png) | ![Policies](docs/assets/screenshots/policies-light.png) |
+
+Screenshots come from a seeded demo stack
+([web/e2e/demo-seed.sql](web/e2e/demo-seed.sql)). Run the **screenshots**
+workflow (Actions tab) to regenerate them, or run locally against a running API:
+`psql "$DATABASE_URL" -f web/e2e/demo-seed.sql && cd web && SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts --project=chromium`.
+
+## Tech stack
+
+| Area | Tools |
+| --- | --- |
+| Backend | Go, chi, pgx, sqlc, goose, NATS JetStream (transactional outbox), OPA |
+| Analysis | tree-sitter, Aho-Corasick, OSV, EPSS, CISA KEV, CycloneDX, SARIF |
+| Frontend | React 19, TypeScript, Vite, TanStack Query, MSW, Vitest, Playwright |
+| Data | PostgreSQL 17 with row-level security, materialised views |
+| Operations | OpenTelemetry, Prometheus, Grafana, Tempo, Kubernetes, Helm, GoReleaser (signed), k6 |
 
 ## Run it in 2 minutes
 
