@@ -3,7 +3,7 @@
 ARG GO_VERSION=1.27
 
 # ---- dashboard build: produces web/dist, embedded by the api binary ----
-FROM node:24-alpine AS web
+FROM node:25-alpine AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --ignore-scripts
